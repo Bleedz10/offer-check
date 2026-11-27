@@ -79,7 +79,17 @@ All distances are in the user's unit (mi or km); money in the user's currency.
   These are **rough starter numbers**; mileage rates for US (72.5¢/mi 2026), UK (45p/mi), Canada (~72¢/km), Australia (~88¢/km)
   are approximate, others are 0 so the user enters their own. Have them checked before charging money.
 - Settings: Distance (switching converts every stored distance, area and shift — `TK.convertUnits`), Currency, Vehicle preset, and all numbers.
-- My Areas: user hot zones/towns (name, distance back, type). Reading, PA is a one-tap starter pack.
+- My Areas: user hot zones/towns (name, distance back, type), editable. **Find Areas Near Me** builds them for wherever the
+  driver is (offered at the end of setup, in My Areas, and in an empty Drop-Off sheet; or type a town):
+  - Location (rounded to 2 decimals ≈ 1 km) → OpenStreetMap Overpass: restaurants/fast food within 12 km, places
+    (city/town/village/suburb) within 35 km. Two public servers raced (`overpass-api.de`, `maps.mail.ru` mirror); answers
+    with an error `remark` are rejected. Town search: Nominatim, Photon as backup. Show "© OpenStreetMap contributors".
+  - `TK.areasFromMap`: ~1.2 km grid → densest cells (≥2.5 km apart, max 4) become hot zones named "Nearest place / most
+    common street"; towns get back = straight line × 1.3 to the nearest hot zone, type from distance band and restaurant
+    density (≥10 within 1.5 km), cities past the circle are at least "slow". `TK.mergeAreas` skips names already present.
+  - Public servers are free but slow/flaky (seen: 406/403 from some clients, 10–40 s answers). Before charging money,
+    move this to a keyed service or our own backend.
+  - The old Reading, PA list (`TK.starterAreas("reading_pa")`) is only used to migrate the owner's prototype data.
 - Offer screen: one "Accepted <App>" button per app plus Pass. 1–2 apps share a row with Pass; 3–4 apps get their own row.
 - Insights (after 3 shifts): best weekday and time of day by $/hr, pass rate, and by app (orders, average pay, pay per
   distance — not $/hr, because multi-apping hours can't be split between apps).

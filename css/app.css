@@ -138,6 +138,8 @@ p.mute{color:var(--mute);font-size:13px;text-align:center}.card p.mute{text-alig
 .fine{color:var(--mute);font-size:13px;text-align:center;margin:4px 0 0}
 
 /* ---------- My Areas editor ---------- */
+#aFind{margin-top:2px}.cityRow{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}.cityRow input{margin:0}.cityRow button{width:auto;padding:0 18px;min-height:46px}
+#aMsg:empty{display:none}#aMsg{text-align:left;margin:10px 0 4px}
 .area{display:grid;grid-template-columns:1fr 58px 84px 40px;gap:6px;align-items:end;padding:8px 0;border-top:.5px solid var(--line)}
 .area input,.area select{min-height:44px;font-size:16px;padding:6px 8px;margin:0}.area select{padding:6px 4px}
 .area button{min-height:44px;padding:0;font-size:17px;background:none;color:var(--stop)}

@@ -204,5 +204,39 @@ test("Active shift offers are cleaned, shift without a start is dropped", () => 
   eq(S.active.offers.length, 1); eq(S.active.offers[0].p, 9); eq(S.active.offers[0].mi, 3);
 });
 
+// ---- Find Areas Near Me (map data → areas) ----
+const fakeMap = () => {
+  const food = [];
+  for (let i = 0; i < 30; i++) food.push({ lat: 40.0 + (i % 6) * 0.0008, lon: -80.0 + Math.floor(i / 6) * 0.0008, street: i < 20 ? "Main Street" : "Oak Road" }); // big cluster A
+  for (let i = 0; i < 12; i++) food.push({ lat: 40.05 + (i % 4) * 0.0008, lon: -80.0 + Math.floor(i / 4) * 0.0008 });                                       // cluster B, ~5.6 km north
+  for (let i = 0; i < 3; i++) food.push({ lat: 40.15 + i * 0.0005, lon: -80.0 });                                                                            // a few in a far village
+  const places = [{ name: "Alpha", lat: 40.0005, lon: -80.0 }, { name: "Beta", lat: 40.05, lon: -80.001 }, { name: "Gamma", lat: 40.02, lon: -80.0 },
+    { name: "Delta", lat: 40.10, lon: -80.0 }, { name: "Far", lat: 40.15, lon: -80.0 }, { name: "Gamma", lat: 40.021, lon: -80.0 }];
+  return { food, places };
+};
+test("Areas from map: densest clusters become named hot zones", () => {
+  const A = T.areasFromMap({ ...fakeMap(), unit: "mi" }), hot = A.filter(a => a.kind === "hot");
+  eq(hot.map(h => h.name), ["Alpha / Main St", "Beta"]); eq(hot.every(h => h.back === 0), true);
+});
+test("Areas from map: towns get distance back and a type", () => {
+  const A = T.areasFromMap({ ...fakeMap(), unit: "mi" }), by = n => A.find(a => a.name === n);
+  eq(by("Gamma").kind, "busy"); near(by("Gamma").back, 1.6, 0.15);
+  eq(by("Delta").kind, "some"); near(by("Delta").back, 4.5, 0.2);
+  eq(by("Far").kind, "dead"); near(by("Far").back, 9, 0.3);
+  eq(A.filter(a => a.name === "Gamma").length, 1, "duplicate names dropped");
+  eq(A.filter(a => a.kind !== "hot").map(a => a.name), ["Gamma", "Delta", "Far"], "sorted nearest first");
+  eq(new Set(A.map(a => a.id)).size, A.length, "unique ids");
+});
+test("Areas from map: a far-away city is slow, not dead", () => {
+  const m = fakeMap(); m.places.push({ name: "Bigtown", lat: 40.2, lon: -80.0, type: "city" });
+  const A = T.areasFromMap({ ...m, unit: "mi" }); eq(A.find(a => a.name === "Bigtown").kind, "some"); eq(A.find(a => a.name === "Far").kind, "dead");
+});
+test("Areas from map: km units, nothing found, merge without duplicates", () => {
+  const K = T.areasFromMap({ ...fakeMap(), unit: "km" }); near(K.find(a => a.name === "Delta").back, 7.3, 0.3);
+  eq(T.areasFromMap({ food: [], places: fakeMap().places, unit: "mi" }), []);
+  const m = T.mergeAreas([{ id: "x", name: "gamma ", back: 2, kind: "busy" }], T.areasFromMap({ ...fakeMap(), unit: "mi" }));
+  eq(m.areas.filter(a => a.name.trim().toLowerCase() === "gamma").length, 1); eq(m.added.length, 4);
+});
+
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);

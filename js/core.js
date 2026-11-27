@@ -247,6 +247,68 @@ function altNear({ p, d, area, home, s, learn, op }, main) {
 }
 const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+/* ---------- Areas from map data (OpenStreetMap) ----------
+   Input: restaurants/fast food points and named places around the driver. No network here — app.js fetches.
+   Hot zones = densest restaurant clusters. Towns get a distance back to the nearest hot zone and a type. */
+const ROAD = 1.3; // straight-line → rough road distance
+function kmBetween(a, b) {
+  const R = 6371, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function mode(list) { const c = {}; let best = null; list.forEach(x => { if (!x) return; c[x] = (c[x] || 0) + 1; if (!best || c[x] > c[best]) best = x; }); return best && c[best] >= 3 ? best : null; }
+function shortStreet(s) {
+  return String(s).replace(/\bStreet\b/g, "St").replace(/\bRoad\b/g, "Rd").replace(/\bAvenue\b/g, "Ave").replace(/\bBoulevard\b/g, "Blvd")
+    .replace(/\bHighway\b/g, "Hwy").replace(/\bDrive\b/g, "Dr").replace(/\bPike\b/g, "Pike").replace(/\bNorth\b/g, "N").replace(/\bSouth\b/g, "S")
+    .replace(/\bEast\b/g, "E").replace(/\bWest\b/g, "W");
+}
+function areasFromMap({ food, places, unit, maxHot = 4, maxTowns = 30 }) {
+  food = (food || []).filter(f => isFinite(f.lat) && isFinite(f.lon));
+  places = (places || []).filter(p => p.name && isFinite(p.lat) && isFinite(p.lon));
+  if (!food.length) return [];
+  const toUnit = km => r1((unit === "km" ? km : km / KM) * ROAD);
+  // 1. Grid cells about 1.2 km across; count restaurants per cell.
+  const lat0 = food.reduce((t, f) => t + f.lat, 0) / food.length, step = 0.011, stepLon = step / Math.max(0.2, Math.cos(lat0 * Math.PI / 180));
+  const cells = {};
+  food.forEach(f => { const k = Math.floor(f.lat / step) + ":" + Math.floor(f.lon / stepLon); (cells[k] = cells[k] || []).push(f); });
+  const ranked = Object.values(cells).sort((a, b) => b.length - a.length), top = ranked[0].length;
+  // 2. Pick the densest cells as hot zones, at least 2.5 km apart.
+  const hot = [];
+  for (const c of ranked) {
+    if (hot.length >= maxHot || c.length < Math.max(hot.length ? 6 : 1, top * 0.25)) break;
+    const cLat = c.reduce((t, f) => t + f.lat, 0) / c.length, cLon = c.reduce((t, f) => t + f.lon, 0) / c.length;
+    const center = { lat: cLat, lon: cLon };
+    if (hot.some(h => kmBetween(h, center) < 2.5)) continue;
+    const near = food.filter(f => kmBetween(f, center) < 1.2);
+    const place = places.slice().sort((a, b) => kmBetween(a, center) - kmBetween(b, center))[0];
+    const street = mode(near.map(f => f.street));
+    const name = [place ? place.name : "Hot Zone", street ? shortStreet(street) : null].filter(Boolean).join(" / ");
+    hot.push({ ...center, name, n: near.length });
+  }
+  // 3. Towns: distance back to the nearest hot zone; type from distance and how many restaurants are there.
+  const U = UNITS[unit] || UNITS.mi, seen = new Set(hot.map(h => h.name.toLowerCase()));
+  const towns = [];
+  places.forEach(p => {
+    const dKm = Math.min(...hot.map(h => kmBetween(h, p)));
+    if (dKm < 1.5) return;                      // it's inside a hot zone
+    const key = p.name.toLowerCase(); if (seen.has(key)) return; seen.add(key);
+    const back = toUnit(dKm), b = band(back, unit), dense = food.filter(f => kmBetween(f, p) < 1.5).length;
+    let kind = dense >= 10 ? (b === 0 ? "busy" : "some") : ["busy", "some", "dead"][b];
+    if (kind === "dead" && p.type === "city") kind = "some"; // a city past the search circle still has its own orders
+    towns.push({ name: p.name, back, kind });
+  });
+  towns.sort((a, b) => a.back - b.back);
+  const maxBack = unit === "km" ? 40 : 25;
+  return hot.map(h => ({ id: newId(), name: h.name.slice(0, 40), back: 0, kind: "hot" }))
+    .concat(towns.filter(t => t.back <= maxBack).slice(0, maxTowns).map(t => ({ id: newId(), name: t.name.slice(0, 40), back: t.back, kind: t.kind })));
+}
+/* Add found areas to the driver's list without duplicating names they already have. */
+function mergeAreas(have, found) {
+  const names = new Set(have.map(a => a.name.trim().toLowerCase()));
+  const add = found.filter(a => !names.has(a.name.trim().toLowerCase()));
+  return { areas: have.concat(add), added: add };
+}
+
 /* ---------- State, migration, units ---------- */
 function freshState() { return { ver: STATE_VER, set: null, shifts: [], active: null, learn: {}, areas: [], updated: 0 }; }
 const pos = v => { v = +v; return isFinite(v) && v > 0 ? v : 0; };
@@ -397,7 +459,7 @@ function symbol(cur) {
 
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
-  baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, freshState, migrate,
+  baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, kmBetween, areasFromMap, mergeAreas, freshState, migrate,
   convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);

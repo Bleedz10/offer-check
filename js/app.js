@@ -53,7 +53,7 @@ const GH = { hot: "Hot Zones", busy: "Busy", some: "Slow", dead: "Dead: Drive Ba
 function zRender() {
   const u = U(), off = op();
   let h = `<div class="zb"><button data-z="">Auto<small>Guess From the ${u === "km" ? "km" : "Miles"}</small></button><button data-z="near">Ends Near a Hot Zone<small>Short Drive Back</small></button></div>`;
-  if (!S.areas.length) h += `<p class="mute" style="margin-top:12px">Add the places you deliver to and Offer Check will know which ones mean a long drive back.</p>`;
+  if (!S.areas.length) h += `<p class="mute" style="margin-top:14px;text-align:left">No areas yet. Find them once and Offer Check will know which drop-offs mean a long drive back.</p><button id="zFind">Find Areas Near Me</button>`;
   h += ["hot", "busy", "some", "dead"].map(k => {
     const L = S.areas.filter(a => areaKind(a) === k); if (!L.length) return "";
     return `<div class="zg">${GH[k]}${k !== "hot" && off ? " · Off-Peak" : ""}</div><div class="zb">${L.map(a => { const w = T.learnedWait(S.learn, a.id);
@@ -71,6 +71,7 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden)
 $("sheet").addEventListener("click", e => {
   const b = e.target.closest("[data-z]");
   if (b) { zId = b.dataset.z || null; home = false; }
+  else if (e.target.id === "zFind") { findNearMe().then(() => { if (!$("sheet").hidden) zRender(); }); return; }
   else if (e.target.id === "homeBtn") home = true;
   else if (e.target.id === "editAreas") { $("sheet").hidden = true; return; }
   else if (e.target !== $("sheet")) return;
@@ -251,7 +252,6 @@ function areasView() {
   $("areas").innerHTML = S.areas.length
     ? `<div class="areaHead"><span>Name</span><span>${u} Back</span><span>Type</span><span></span></div>` + S.areas.map(a => `<div class="area" data-id="${esc(a.id)}"><input data-f="name" maxlength="40" value="${esc(a.name)}" aria-label="Name"><input data-f="back" inputmode="decimal" value="${a.back}" aria-label="${u} back to hot zone"><select data-f="kind" aria-label="Type">${KINDS.map(k => `<option value="${k[0]}"${a.kind === k[0] ? " selected" : ""}>${k[1]}</option>`).join("")}</select><button data-del="1" aria-label="Delete">✕</button></div>`).join("")
     : `<p class="mute">Add your hot zones (where you wait) and the towns you deliver to, with how far each is back to a hot zone.</p>`;
-  $("aPack").hidden = S.areas.some(a => /^r\d+$/.test(a.id));
 }
 $("areas").addEventListener("input", e => {
   const row = e.target.closest("[data-id]"), f = e.target.dataset.f; if (!row || !f) return;
@@ -273,10 +273,71 @@ $("aAdd").onclick = () => {
   save(); areasView(); hotList();
   const ins = $("areas").querySelectorAll("[data-f=name]"); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); }
 };
-$("aPack").onclick = () => {
-  const have = new Set(S.areas.map(a => a.id));
-  S.areas = S.areas.concat(T.starterAreas("reading_pa", U()).filter(a => !have.has(a.id))); save(); areasView(); hotList(); calc();
-};
+/* ---------- Find Areas Near Me (OpenStreetMap) ----------
+   Location is rounded to 2 decimals (~1 km) before it leaves the phone, and only goes to OpenStreetMap services. */
+// Public OpenStreetMap map servers. Asked at the same time; the first good answer wins (they are often busy).
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+let finding = false;
+function setFindMsg(t) { $("aMsg").textContent = t; $("msg").textContent = t; }
+async function fetchJSON(url, ms, ac = new AbortController()) {
+  const timer = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); }
+  finally { clearTimeout(timer); }
+}
+async function fetchMap(q) {
+  const acs = OVERPASS.map(() => new AbortController());
+  // A busy server can answer "200 OK" with half the data and a "remark" about timing out — treat that as a failure.
+  const one = (u, i) => fetchJSON(u + "?data=" + encodeURIComponent(q), 90000, acs[i]).then(j => { if (j.remark && /error|timed out|out of memory/i.test(j.remark)) throw new Error(j.remark); return j; });
+  try { return await Promise.any(OVERPASS.map(one)); }
+  finally { acs.forEach(a => a.abort()); } // stop the slower one
+}
+async function findAreas(where) {
+  if (finding) return; finding = true; $("aFind").disabled = true;
+  try {
+    setFindMsg(`Finding restaurants near ${where.label || "you"}… This can take up to a minute.`);
+    const lat = +where.lat.toFixed(2), lon = +where.lon.toFixed(2);
+    const [foodData, placeData] = await Promise.all([
+      fetchMap(`[out:json][timeout:60];nwr["amenity"~"^(restaurant|fast_food)$"](around:12000,${lat},${lon});out center qt;`),
+      fetchMap(`[out:json][timeout:30];node["place"~"^(city|town|village|suburb)$"](around:35000,${lat},${lon});out qt;`)]);
+    const data = { elements: (foodData.elements || []).concat(placeData.elements || []) };
+    const food = [], places = [];
+    (data.elements || []).forEach(el => {
+      const t = el.tags || {}, la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon;
+      if (t.amenity) food.push({ lat: la, lon: lo, street: t["addr:street"] }); else if (t.place && t.name) places.push({ name: t.name, lat: la, lon: lo, type: t.place });
+    });
+    const found = T.areasFromMap({ food, places, unit: U() });
+    if (!found.length) { setFindMsg("Couldn't find restaurants there. Try a bigger town nearby."); return; }
+    const r = T.mergeAreas(S.areas, found), hz = r.added.filter(a => a.kind === "hot").length, tw = r.added.length - hz;
+    S.areas = r.areas; save(); areasView(); hotList(); calc();
+    setFindMsg(r.added.length ? `Added ${hz} hot zone${hz === 1 ? "" : "s"} and ${tw} town${tw === 1 ? "" : "s"}. Check them in My Areas.` : "Those areas are already in your list.");
+  } catch (e) {
+    setFindMsg(navigator.onLine === false ? "No signal. Try again when you're connected." : "Couldn't reach the map service. Try again in a minute.");
+  } finally { finding = false; $("aFind").disabled = false; }
+}
+function findNearMe() {
+  if (!navigator.geolocation) { setFindMsg("Location isn't available here. Type a town instead."); return Promise.resolve(); }
+  setFindMsg("Getting your location…");
+  return new Promise(done => navigator.geolocation.getCurrentPosition(
+    p => findAreas({ lat: p.coords.latitude, lon: p.coords.longitude }).then(done),
+    e => { setFindMsg(e.code === 1 ? "Location is off for this app. Type a town instead, or allow it in iPhone Settings." : "Couldn't get your location. Type a town instead."); done(); },
+    { enableHighAccuracy: false, timeout: 15000, maximumAge: 6e5 }));
+}
+async function findByTown(q) {
+  q = q.trim(); if (!q || finding) return;
+  setFindMsg(`Looking up ${q}…`);
+  let hit;
+  try { hit = (await fetchJSON("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(q), 15000))[0]; }
+  catch (e) {
+    try { const f = (await fetchJSON("https://photon.komoot.io/api/?limit=1&q=" + encodeURIComponent(q), 15000)).features[0];
+      if (f) hit = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], display_name: f.properties.name }; }
+    catch (e2) { setFindMsg("Couldn't reach the map service. Try again in a minute."); return; }
+  }
+  if (!hit) { setFindMsg(`Couldn't find "${q}". Try adding the state or country.`); return; }
+  await findAreas({ lat: +hit.lat, lon: +hit.lon, label: String(hit.display_name || q).split(",")[0] });
+}
+$("aFind").onclick = () => findNearMe();
+$("aCityGo").onclick = () => findByTown($("aCity").value);
+$("aCity").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("aCity").blur(); findByTown($("aCity").value); } });
 
 /* ---------- Settings ---------- */
 function labels() {
@@ -337,7 +398,7 @@ $("bLoad").onclick = e => {
 let W = null;
 function wizard(again) {
   const s = st() || {};
-  W = { step: 0, again: !!again, country: s.country || guessCountry(), vehicle: s.vehicle || "car", apps: null, goal: null, hr: null, good: null };
+  W = { step: 0, again: !!again, find: !S.areas.length, country: s.country || guessCountry(), vehicle: s.vehicle || "car", apps: null, goal: null, hr: null, good: null };
   $("setup").hidden = false; wRender();
 }
 function guessCountry() {
@@ -363,6 +424,7 @@ function wRender() {
     <label>Daily Goal (${y})<input id="wGoal" inputmode="decimal" value="${esc(W.goal ?? b.goal)}"></label>
     <label>Target (${y}/hr)<input id="wHr" inputmode="decimal" value="${esc(W.hr ?? b.hr)}"></label>
     <label style="grid-column:1/-1">Take It At (${y}/${u})<input id="wGood" inputmode="decimal" value="${esc(W.good ?? b.good)}"><small style="display:block;margin-top:2px">Pay per real ${u}, counting the drive back</small></label></div>
+    <div class="pick" style="margin-top:8px"><button data-find="1" class="${W.find ? "on" : ""}">Find My Areas Automatically<small>Hot zones and nearby towns. Uses your location once.</small></button></div>
     <div class="grow"></div><button id="wDone" class="bigbtn">Start Using Offer Check</button><p class="fine">Change any of this later in Money → Settings.</p>`;
   $("setupIn").innerHTML = top + h;
 }
@@ -373,6 +435,7 @@ $("setupIn").addEventListener("click", e => {
   if (b.dataset.v) { W.vehicle = b.dataset.v; W.step = 2; wRender(); return; }
   if (b.dataset.a) { const a = b.dataset.a, i = W.apps.indexOf(a); if (i >= 0) W.apps.splice(i, 1); else if (W.apps.length < T.MAX_APPS) W.apps.push(a); wRender(); return; }
   if (b.id === "wNext") { W.step = 3; wRender(); return; }
+  if (b.dataset.find) { W.find = !W.find; wRender(); return; }
   if (b.id === "wDone") {
     // Same country: keep every custom setting, only swap the vehicle preset if it changed.
     // New country (or first run): start from that country's defaults (currency, units, prices, tax).
@@ -383,6 +446,7 @@ $("setupIn").addEventListener("click", e => {
       bad: same && g === cur.good ? cur.bad : T.floorFor(g), apps: T.cleanApps(W.apps), speak: cur ? cur.speak : 0 };
     if (st() && st().unit !== next.unit) S = T.convertUnits(S, next.unit); // keep past shifts and areas in the new unit
     S.set = next; save(); $("setup").hidden = true; refreshAll(); history.replaceState(null, "", "#go"); route();
+    if (W.find) findNearMe();
   }
 });
 $("setupIn").addEventListener("input", e => { if (!W) return; const k = { wGoal: "goal", wHr: "hr", wGood: "good" }[e.target.id]; if (k) W[k] = e.target.value; });

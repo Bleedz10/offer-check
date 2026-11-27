@@ -37,9 +37,13 @@
 <details class="card"><summary>Best Times &amp; Spots</summary>
 <div class="li"><span>Lunch</span><b>10:45 AM – 1:30 PM</b></div><div class="li"><span>Dinner (Best)</span><b>4:45 – 8:30 PM</b></div><div class="li"><span>Fri–Sat Late</span><b>9 – 11 PM</b></div><div class="li"><span>Rain or Snow</span><b>Go Online</b></div>
 <p class="mute" id="hotList"></p></details>
-<details class="card" id="areaBox"><summary>My Areas</summary><div id="areas"></div>
+<details class="card" id="areaBox"><summary>My Areas</summary>
+<button id="aFind">Find Areas Near Me</button>
+<div class="cityRow"><input id="aCity" placeholder="Or type a town" autocomplete="off" enterkeyhint="search"><button class="ghost" id="aCityGo">Search</button></div>
+<p class="mute" id="aMsg"></p>
+<div id="areas"></div>
 <button class="ghost" id="aAdd" style="margin-top:8px">Add an Area</button>
-<button class="ghost" id="aPack" style="margin-top:8px">Load Starter Pack: Reading, PA</button></details>
+<p class="mute" style="font-size:12px;margin-top:12px">Uses your location once, rounded to about 1 km. Map data © OpenStreetMap contributors.</p></details>
 <details class="card"><summary>How It Decides</summary><div id="how"></div></details>
 <details class="card" id="setBox"><summary>Settings</summary><div id="set"></div>
 <button class="ghost" id="spk" style="margin-top:12px"></button>
