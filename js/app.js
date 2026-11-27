@@ -452,9 +452,17 @@ $("setupIn").addEventListener("click", e => {
 $("setupIn").addEventListener("input", e => { if (!W) return; const k = { wGoal: "goal", wHr: "hr", wGood: "good" }[e.target.id]; if (k) W[k] = e.target.value; });
 
 /* ---------- Tabs ---------- */
+let curTab = null;
+// Leaving a tab folds everything back up, so it opens fresh next time.
+function closeAll() {
+  document.querySelectorAll("section details[open]").forEach(d => { d.open = false; });
+  if ($("edit")) $("edit").hidden = true;
+  $("sheet").hidden = true;
+}
 function route() {
   let id = location.hash.slice(1); const toSet = id === "settings", toAreas = id === "areas";
   if (toSet || toAreas) id = "more"; if (!["go", "today", "more"].includes(id)) id = "go";
+  if (curTab && curTab !== id) closeAll(); curTab = id;
   document.querySelectorAll("section").forEach(x => x.classList.toggle("on", x.id === id));
   document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + id));
   if (id === "today") today(); if (id === "more") money(); renderStat();
