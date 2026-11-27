@@ -8,7 +8,7 @@ LAYOUT: every tab fills one phone screen; tab bar with icons at the thumb */
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
-main{max-width:520px;margin:0 auto;padding:10px 14px 12px}
+main{max-width:520px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left))}
 section{display:none}section.on{display:block;animation:in .18s ease-out}
 @keyframes in{from{opacity:.4;transform:translateY(4px)}}
 h2{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:6px 0 10px}
@@ -17,7 +17,7 @@ button:active{transform:scale(.97)}
 button:focus-visible,input:focus{outline:3px solid var(--go);outline-offset:1px}
 .ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 /* Offer */
-#go.on{display:flex;flex-direction:column;gap:8px;min-height:calc(100dvh - 96px)}
+#go.on{display:flex;flex-direction:column;gap:8px;min-height:calc(100dvh - 96px - env(safe-area-inset-top))}
 .status{display:block;text-align:center;font-size:14px;font-weight:600;color:var(--signhi);text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px}
 .sign{border-radius:var(--r);padding:12px 14px 14px;text-align:center;background:var(--card);border:1px solid var(--line);color:var(--ink);transition:background .2s,color .2s}
 .sign b{display:block;font:700 clamp(50px,15vw,68px)/1 "Barlow Condensed",sans-serif;letter-spacing:.01em;color:var(--mute)}
