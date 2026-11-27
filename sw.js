@@ -1,6 +1,6 @@
 /* Offer Check service worker: works offline after the first visit.
    Bump VERSION on every release (it also clears the old offline copy). */
-const VERSION = "offercheck-v10";
+const VERSION = "offercheck-v11";
 const SHELL = ["./", "index.html", "css/app.css", "js/core.js", "js/app.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 const NET_WAIT = 3000; // weak signal in a parked car: use the saved copy after 3 s

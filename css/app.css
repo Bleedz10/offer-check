@@ -166,3 +166,12 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 #more details.card::before{content:"";position:absolute;left:16px;right:0;top:0;border-top:.5px solid var(--line)}
 #more details.card:first-of-type{margin-top:16px;border-radius:var(--r) var(--r) 0 0}#more details.card:first-of-type::before{display:none}
 #more details.card:last-of-type{border-radius:0 0 var(--r) var(--r);margin-bottom:10px}
+/* An open Money section lifts out of the list into its own card so it's obvious what's open. */
+#more details.card[open]{margin:14px 0;border-radius:var(--r);box-shadow:inset 0 0 0 1.5px var(--accent)}
+#more details.card[open]::before,#more details.card[open]+details.card::before{display:none}
+#more details.card[open]+details.card{border-top-left-radius:var(--r);border-top-right-radius:var(--r)}
+#more details.card:has(+details.card[open]){border-bottom-left-radius:var(--r);border-bottom-right-radius:var(--r)}
+#more details[open]>summary{font-weight:700;font-size:20px;color:var(--accent);margin-bottom:4px}
+#more details[open]>summary::after{border-color:var(--accent)}
+.closeSec{display:block;width:100%;margin-top:14px;background:none;color:var(--accent);font-weight:600;min-height:44px}
+#more details.card{scroll-margin-top:calc(env(safe-area-inset-top) + 12px)}

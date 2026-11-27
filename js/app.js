@@ -470,6 +470,17 @@ function route() {
   if (box) { box.open = true; setTimeout(() => box.scrollIntoView({ block: "start" }), 50); } else window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
+// Money sections: one open at a time, each with a Close button, and the opened one scrolls to the top.
+document.querySelectorAll("#more details.card").forEach(d => {
+  const b = document.createElement("button"); b.className = "closeSec"; b.textContent = "Close"; b.type = "button";
+  b.onclick = () => { d.open = false; d.scrollIntoView({ block: "nearest" }); };
+  d.append(b);
+  d.addEventListener("toggle", () => {
+    if (!d.open) return;
+    document.querySelectorAll("#more details.card[open]").forEach(o => { if (o !== d) o.open = false; });
+    setTimeout(() => d.scrollIntoView({ block: "start", behavior: "smooth" }), 30);
+  });
+});
 
 function boot() {
   if (!st()) { wizard(false); return; }
