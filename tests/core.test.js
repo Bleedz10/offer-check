@@ -156,5 +156,21 @@ test("Unit switch converts per-offer distance in saved shifts", () => {
   const K = T.convertUnits(S0, "km"); near(K.shifts[0].off[0][3], 16.1, 0.01); eq(K.shifts[0].off[1], [2, 5]);
 });
 
+// ---- Ends near another hot zone ----
+test("Far trip ending near a hot zone: short drive back instead of the full way", () => {
+  const o = { p: 30, d: 18, area: null, home: false, s: US, learn: {}, op: false };
+  const main = T.analyze(o); eq(main.kind, "dead"); eq(main.empty, 17); eq(main.w, "PASS");
+  const nA = T.analyze({ ...o, area: T.nearHot(US) }); eq(nA.empty, 1); eq(nA.wait, 3); eq(nA.key, "near"); eq(nA.w, "TAKE IT");
+  const alt = T.altNear(o, main); eq(alt.w, "TAKE IT"); near(alt.hr, 35.79);
+});
+test("Second answer only when it changes the verdict, and not for busy/hot/home/picked areas", () => {
+  const o = { p: 45, d: 12, area: null, home: false, s: US, learn: {}, op: false };
+  eq(T.altNear(o, T.analyze(o)), null);                         // TAKE IT either way
+  const b = { ...o, p: 10, d: 4 }; eq(T.altNear(b, T.analyze(b)), null);   // already busy
+  const h = { ...o, p: 30, d: 18, home: true }; eq(T.altNear(h, T.analyze(h)), null);
+  const a = { ...o, p: 30, d: 18, area: { id: "x", name: "Far", back: 15, kind: "dead" } }; eq(T.altNear(a, T.analyze(a)), null);
+  eq(T.nearHot(T.defaultsFor("CA", "car")).back, 2);
+});
+
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);

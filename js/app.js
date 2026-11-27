@@ -44,7 +44,7 @@ $("pad").addEventListener("click", e => {
 });
 function say(t) { try { if (st().speak && window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); } } catch (e) {} }
 
-const area = (id = zId) => id ? S.areas.find(a => a.id === id) || null : null;
+const area = (id = zId) => id === "near" ? T.nearHot(st()) : id ? S.areas.find(a => a.id === id) || null : null;
 const op = () => T.offPeak(new Date());
 const now = () => T.analyze({ p: n(F.p), d: n(F.mi), area: area(), home, s: st(), learn: S.learn, op: op() });
 const areaKind = a => T.kindOf(a, 0, st(), S.learn, op());
@@ -52,7 +52,7 @@ const GH = { hot: "Hot Zones", busy: "Busy", some: "Slow", dead: "Dead: Drive Ba
 
 function zRender() {
   const u = U(), off = op();
-  let h = `<div class="zb" style="grid-template-columns:1fr"><button data-z="">Auto<small>Guess From the ${u === "km" ? "km" : "Miles"}</small></button></div>`;
+  let h = `<div class="zb"><button data-z="">Auto<small>Guess From the ${u === "km" ? "km" : "Miles"}</small></button><button data-z="near">Ends Near a Hot Zone<small>Short Drive Back</small></button></div>`;
   if (!S.areas.length) h += `<p class="mute" style="margin-top:12px">Add the places you deliver to and Offer Check will know which ones mean a long drive back.</p>`;
   h += ["hot", "busy", "some", "dead"].map(k => {
     const L = S.areas.filter(a => areaKind(a) === k); if (!L.length) return "";
@@ -78,7 +78,7 @@ $("sheet").addEventListener("click", e => {
 function calc() {
   if (!st()) return;
   const p = n(F.p), d = n(F.mi), sg = $("sign"), s = st(), A = now();
-  sg.className = "sign";
+  sg.className = "sign"; $("valt").hidden = true;
   if (!p || !d) {
     $("vw").textContent = "READY"; $("vh").textContent = "";
     $("vy").textContent = p ? `Now Enter ${distLabel()}` : op() ? "Off-Peak · Be Picky" : s.bad < s.good ? `Aim for ${mm(s.good)}/${U()} · Pass Under ${mm(s.bad)}` : `${mm(s.good)} a ${unitWord()} or It's a Pass`;
@@ -96,6 +96,8 @@ function calc() {
   if (!home && A.kind !== "hot") info.push(KS[A.kind]);
   if (A.empty) info.push([`+${A.empty} ${U()} Back`, ""]);
   if (A.learned) info.push(["Learned", ""]);
+  const alt = T.altNear({ p, d, area: area(), home, s, learn: S.learn, op: op() }, A);
+  if (alt) { $("valt").textContent = `If It Ends Near a Hot Zone: ${alt.w} · ${m0(alt.hr)}/hr`; $("valt").hidden = false; }
   chips(A, info); $("msg").textContent = "";
   clearTimeout(spT); spT = setTimeout(() => say(`${A.w}. About ${m0(A.hr)} an hour.`), 800);
 }

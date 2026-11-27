@@ -60,7 +60,11 @@ All distances are in the user's unit (mi or km); money in the user's currency.
    v2 data with `bad` = `good` is relaxed once to the 62.5% floor; setting them equal again in v3 keeps a strict rule.
 6. **Learning:** each "Accepted" tap stores time + area key; the gap until the next "Accepted" (minus delivery time)
    becomes the observed wait for that area/band. After 3 samples, real averages replace defaults.
-7. Vehicle cost per unit (`TK.costPerUnit`) = fuel or power cost + upkeep, shown as "You Keep".
+7. **Ends near another hot zone:** a far trip may finish in some other busy area. `TK.nearHot` is a pseudo-area
+   (`id: "near"`, busy, drive back 1 mi / 2 km) the driver can pick in the Drop-Off sheet, and `TK.altNear` gives the
+   verdict for that case; the Offer screen shows it as a second line only when it differs from the main answer
+   (main answer assumes the worst: full drive back). Waits for these trips are learned under key `near`.
+8. Vehicle cost per unit (`TK.costPerUnit`) = fuel or power cost + upkeep, shown as "You Keep".
    Efficiency type follows unit + fuel: MPG (US gal), MPG (UK, price per litre), L/100 km, mi/kWh, kWh/100 km, or none (bike).
 
 ## Universal setup (roadmap step 1 — done)

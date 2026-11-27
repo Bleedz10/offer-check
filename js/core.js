@@ -230,6 +230,15 @@ function starterAreas(packKey, unit) {
   const f = p.unit === unit ? 1 : unit === "km" ? KM : 1 / KM;
   return p.areas.map((a, i) => ({ id: "r" + i, name: a[0], back: r1(a[1] * f), kind: a[2] }));
 }
+/* "Ends Near a Hot Zone": a far trip that finishes in some other busy area. Treated like a busy area
+   (short drive back, short wait); its waits are learned under their own key "near". */
+function nearHot(s) { return { id: "near", name: "Near a Hot Zone", back: (UNITS[s.unit] || UNITS.mi).back, kind: "busy" }; }
+/* The answer if the trip ends near a hot zone — only when that would change the verdict. */
+function altNear({ p, d, area, home, s, learn, op }, main) {
+  if (!p || !d || home || area || !main || main.kind === "hot" || main.kind === "busy") return null;
+  const alt = analyze({ p, d, area: nearHot(s), home: false, s, learn, op });
+  return alt.w !== main.w ? alt : null;
+}
 const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /* ---------- State, migration, units ---------- */
@@ -357,6 +366,6 @@ function symbol(cur) {
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
   baseKind, kindOf, emptyDist, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, freshState, migrate,
-  convertUnits, exportState, importState, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS };
+  convertUnits, exportState, importState, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);
