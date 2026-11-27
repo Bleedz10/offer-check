@@ -238,5 +238,37 @@ test("Areas from map: km units, nothing found, merge without duplicates", () => 
   eq(m.areas.filter(a => a.name.trim().toLowerCase() === "gamma").length, 1); eq(m.added.length, 4);
 });
 
+test("Taxes: deduction is distance × rate, set aside is % of what's left", () => {
+  const s = { irs: 0.725, tax: 25 }, sh = [{ d: "2026-03-01", hrs: 5, e: 1000, mi: 400 }, { d: "2026-04-01", hrs: 5, e: 0, mi: 0 }, { d: "2025-12-30", hrs: 4, e: 500, mi: 100 }];
+  const X = T.taxYear(sh, s, 2026); eq(X.n, 2); near(X.ded, 290, 0.001); near(X.profit, 710, 0.001); near(X.save, 177.5, 0.001);
+  eq(T.taxYear([{ d: "2026-01-01", hrs: 1, e: 10, mi: 100 }], s, 2026).save, 0, "deduction bigger than earnings → nothing to save");
+  eq(T.taxYear(sh, s, 2025).e, 500);
+});
+test("Taxes: next US due date, weekends move to Monday, other countries none", () => {
+  const f = d => d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  eq(f(T.nextTaxDue("US", new Date(2026, 10, 27))), "2027-1-15");
+  eq(f(T.nextTaxDue("US", new Date(2026, 3, 15, 20))), "2026-4-15", "due today still counts");
+  eq(f(T.nextTaxDue("US", new Date(2026, 3, 16))), "2026-6-15");
+  eq(f(T.nextTaxDue("US", new Date(2027, 4, 1))), "2027-6-15");
+  eq(f(T.nextTaxDue("US", new Date(2028, 0, 2))), "2028-1-17", "Jan 15 2028 is a Saturday → Monday");
+});
+test("Shift totals: corrections and odometer", () => {
+  const a = { offers: [{ p: 10, mi: 5 }, { p: 8, mi: 4 }] };
+  eq(T.shiftEarn(a), 18); eq(T.shiftDist(a), 9);
+  a.adjE = 2.5; a.adjM = 3; eq(T.shiftEarn(a), 20.5); eq(T.shiftDist(a), 12);
+  a.offers.push({ p: 5, mi: 2 }); eq(T.shiftEarn(a), 25.5, "corrections survive new offers"); eq(T.shiftDist(a), 14);
+  a.o0 = 1000; a.o1 = 1040.4; eq(T.shiftDist(a), 40.4, "odometer wins");
+  a.o1 = 900; eq(T.shiftDist(a), 14, "bad odometer ignored");
+  eq(T.shiftDist({ offers: [], adjM: -5 }), 0);
+});
+test("Odometer and corrections survive save/load and unit switch", () => {
+  const S0 = { ...T.freshState(), set: T.defaultsFor("US", "suv"), shifts: [{ d: "2026-01-01", hrs: 2, e: 30, mi: 20, o0: 100, o1: 120 }, { d: "2026-01-02", hrs: 2, e: 30, mi: 20, o0: 100, o1: 50 }],
+    active: { start: Date.now(), offers: [], o0: 5000, o1: "junk", adjE: "x", adjM: 4 } };
+  const S = T.migrate(JSON.parse(JSON.stringify(S0)));
+  eq(S.shifts[0].o1, 120); eq(S.shifts[1].o0, undefined, "bad odometer pair dropped");
+  eq(S.active.o0, 5000); eq(S.active.o1, 0); eq(S.active.adjE, 0); eq(S.active.adjM, 4);
+  const K = T.convertUnits(S, "km"); near(K.shifts[0].o1, 193.1, 0.1); near(K.active.adjM, 6.4, 0.1);
+});
+
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);

@@ -33,6 +33,12 @@ Goal: make it work for drivers anywhere and eventually sell it.
   `[time, pay]` (v2) or `[time, pay, app, distance]` (v3+).
 - `TK.migrate` + `TK.cleanSet` sanitize everything loaded (damaged localStorage or a hand-edited backup must never crash
   the app): bad numbers fall back to defaults, junk shifts/learning/areas are dropped, an active shift without a start is removed.
+- Shift distance = each accepted offer's distance + its estimated drive back. Edit Totals on the live shift saves
+  corrections as `adjE`/`adjM` on top of the offers (`TK.shiftEarn`/`TK.shiftDist`), plus optional odometer `o0`/`o1`
+  (when valid, odometer distance wins; saved shifts keep `o0`/`o1` for the tax log).
+- Taxes (`TK.taxYear`): deduction = distance × `irs` rate; Save for Taxes = `tax`% of (earned − deduction). The two Money
+  tiles are tappable and open a plain-language breakdown; US shows the next quarterly due date (`TK.nextTaxDue`).
+  "Copy All for Taxes" is a mileage-log style CSV (date, start/end, odometer, distance, purpose, apps, orders, earned, deduction, yearly totals).
 - Offers remember `lk` (the learning key their tap added a wait sample to) so Undo can remove that sample.
 - A shift with nothing logged for 4+ hours shows "End at Last Order" (ends at last offer + its trip time).
 - `set.apps` is a list of 1–4 app names (`TK.cleanApps`); v2's `app1`/`app2` are migrated into it.

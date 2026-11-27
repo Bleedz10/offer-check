@@ -120,7 +120,7 @@ $("startB").onclick = startShift;
 function renderStat() {
   const a = S.active, el = $("stat"); $("onB").hidden = !a; $("offB").hidden = !!a;
   if (!a) { el.hidden = true; return; }
-  const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((s, o) => s + o.p, 0);
+  const h = (Date.now() - a.start) / 36e5, t = T.shiftEarn(a);
   el.hidden = false; el.textContent = `${Math.floor(h)}h ${Math.floor(h % 1 * 60)}m · ${m(t)}${h > .25 ? " · " + m0(t / h) + "/hr" : ""}`;
 }
 setInterval(renderStat, 30000);
@@ -146,14 +146,28 @@ function today() {
   }
   const lastO = a.offers[a.offers.length - 1], lastMs = lastO ? lastO.t + (lastO.dm || 0) * 6e4 : a.start, lastAt = new Date(lastMs);
   const stale = Date.now() - lastMs > 4 * 36e5; // nothing logged for 4+ hours
-  const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((x, o) => x + o.p, 0), d = a.offers.reduce((x, o) => x + o.mi, 0), pct = s.goal > 0 ? Math.min(100, t / s.goal * 100) : 100;
+  const h = (Date.now() - a.start) / 36e5, t = T.shiftEarn(a), d = T.shiftDist(a), odo = a.o0 > 0 && a.o1 > a.o0, pct = s.goal > 0 ? Math.min(100, t / s.goal * 100) : 100;
   b.innerHTML = `<div class="hero live"><div class="sub">On Shift · ${T.rush(new Date())[0]}</div><div class="timer">${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, "0")}</div>
   <div class="row3"><div><span>Earned</span><b>${m0(t)}</b></div><div><span>Per Hour</span><b>${h > .1 ? m0(t / h) : "–"}</b></div><div><span>Offers</span><b>${a.offers.length}</b></div></div>
   <div class="goal"><div class="gl"><a href="#settings" style="color:inherit">Goal ${m0(s.goal)} ✎</a><b>${t >= s.goal ? "Goal Reached!" : m0(s.goal - t) + " to Go"}</b></div><div class="bar"><i style="width:${pct}%"></i></div><small>${t < s.goal && h > .25 && t > 0 ? "About " + ((s.goal - t) / (t / h)).toFixed(1) + " more hours at this pace" : "&nbsp;"}</small></div></div>
   ${stale ? `<div class="card stale"><b>Forgot to End Your Shift?</b><p class="mute">Last order ${lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${lastAt.toDateString() !== new Date().toDateString() ? " " + lastAt.toLocaleDateString([], { weekday: "short" }) : ""}. End it there so your hours stay right.</p><button id="endLast">End at Last Order</button></div>` : ""}
   <button id="end" class="endbtn">End Shift</button>
   <div class="two" style="margin-top:8px"><button class="ghost" id="undo" ${a.offers.length ? "" : "disabled style='opacity:.4'"}>Undo Last</button><button class="ghost" id="editT">Edit Totals</button></div>
-  <div class="card" id="edit" hidden style="margin-top:8px;padding:14px"><div class="grid"><label>Total Earned<input id="eE" inputmode="decimal" value="${t.toFixed(2)}"></label><label>Total ${distLabel()}<input id="eM" inputmode="decimal" value="${d.toFixed(1)}"></label></div></div>`;
+  <div class="card" id="edit" hidden style="margin-top:8px;padding:14px"><div class="grid"><label>Total Earned<input id="eE" inputmode="decimal" value="${t.toFixed(2)}"></label><label>Total ${distLabel()}<input id="eM" inputmode="decimal" value="${d.toFixed(1)}" ${odo ? "readonly" : ""}></label>
+  <label>Odometer Start<input id="eO0" inputmode="decimal" placeholder="Optional" value="${a.o0 || ""}"></label><label>Odometer End<input id="eO1" inputmode="decimal" placeholder="Optional" value="${a.o1 || ""}"></label></div>
+  <p class="mute" id="eMsg" style="font-size:13px;margin:10px 0 0">${odo ? "Using your odometer for the distance." : "Odometer gives the most accurate distance for taxes."}</p></div>`;
+  // Edits are saved right away (as corrections on top of the logged offers), so closing the panel or new offers don't lose them.
+  $("edit").addEventListener("input", e => {
+    const v = n(e.target.value), id = e.target.id;
+    if (id === "eE") a.adjE = v - a.offers.reduce((x, o) => x + o.p, 0);
+    else if (id === "eM") a.adjM = v - a.offers.reduce((x, o) => x + o.mi, 0);
+    else if (id === "eO0") a.o0 = v; else if (id === "eO1") a.o1 = v;
+    save();
+    if (id === "eO0" || id === "eO1") {
+      const on = a.o0 > 0 && a.o1 > a.o0; $("eM").readOnly = on; $("eM").value = T.shiftDist(a).toFixed(1);
+      $("eMsg").textContent = on ? "Using your odometer for the distance." : a.o0 > 0 && a.o1 ? "End must be more than Start." : "Odometer gives the most accurate distance for taxes.";
+    }
+  });
   $("editT").onclick = () => { $("edit").hidden = !$("edit").hidden; };
   $("end").onclick = e => {
     if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Tap Again to End Shift"; return; }
@@ -162,8 +176,8 @@ function today() {
   if (stale) $("endLast").onclick = () => endShift(Math.max(a.start, lastMs));
   function endShift(en) {
     const hrs = (en - a.start) / 36e5;
-    S.shifts.unshift({ d: T.ymd(new Date(a.start)), hrs: Math.round(hrs * 100) / 100, e: n($("eE").value), mi: n($("eM").value),
-      st: a.start, en, n: a.offers.length, ps: a.passes || 0, off: a.offers.map(o => [o.t, o.p, o.app || "", T.r1(o.mi || 0)]) });
+    S.shifts.unshift({ d: T.ymd(new Date(a.start)), hrs: Math.round(hrs * 100) / 100, e: T.r2(T.shiftEarn(a)), mi: T.shiftDist(a),
+      ...(a.o0 > 0 && a.o1 > a.o0 ? { o0: a.o0, o1: a.o1 } : {}), st: a.start, en, n: a.offers.length, ps: a.passes || 0, off: a.offers.map(o => [o.t, o.p, o.app || "", T.r1(o.mi || 0)]) });
     S.active = null; save(); today(); location.hash = "more";
   }
   $("undo").onclick = () => {
@@ -185,12 +199,16 @@ setInterval(todayTick, 30000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { todayTick(); renderStat(); calc(); } });
 
 /* ---------- Money ---------- */
+let taxTip = null; // which tax tile's explanation is open: "ded", "save" or null
 function money() {
-  const s = st(), y = String(new Date().getFullYear()); $("yr").textContent = y + " So Far";
-  const L = S.shifts.filter(x => x.d.startsWith(y));
-  const e = L.reduce((t, x) => t + x.e, 0), h = L.reduce((t, x) => t + x.hrs, 0), d = L.reduce((t, x) => t + x.mi, 0), ded = d * s.irs;
-  $("kp").innerHTML = [["Earned", m0(e)], ["Per Hour", h ? m(e / h) : "–"], ["Hours", h.toFixed(1)], ["Tax Deduction", s.irs ? m0(ded) : "Set Rate"], ["Save for Taxes", m0(Math.max(0, e - ded) * s.tax / 100)]]
-    .map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("");
+  const s = st(), yr = new Date().getFullYear(), y = String(yr); $("yr").textContent = y + " So Far";
+  const X = T.taxYear(S.shifts, s, yr), due = T.nextTaxDue(s.country, new Date());
+  const dueTxt = due ? "Next Payment " + due.toLocaleDateString([], { month: "short", day: "numeric" }) : "Tap to See How";
+  const tile = (label, val, tip, sub) => `<div${tip ? ` class="tap${taxTip === tip ? " on" : ""}" data-tip="${tip}" role="button" tabindex="0"` : ""}><span>${label}${tip ? " ›" : ""}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  $("kp").innerHTML = tile("Earned", m0(X.e)) + tile("Per Hour", X.h ? m(X.e / X.h) : "–") + tile("Hours", X.h.toFixed(1))
+    + tile(cap(distLabel()), Math.round(X.d).toLocaleString()) + tile("Tax Deduction", s.irs ? m0(X.ded) : "Set Rate", "ded")
+    + tile("Save for Taxes", m0(X.save), "save", dueTxt);
+  taxView(X, due);
   $("list").innerHTML = S.shifts.length ? S.shifts.map((x, i) => `<div class="li"><span>${esc(x.d)} · ${x.hrs.toFixed(1)}h · ${x.mi} ${U()}</span><b>${m(x.e)} <button class="ghost" data-del="${i}" style="width:auto;min-height:34px;padding:2px 10px;font-size:13px">Delete</button></b></div>`).join("") : `<p class="mute">No Shifts Yet</p>`;
   $("pML").firstChild.textContent = distLabel();
   insightsView(); hotList(); howView();
@@ -215,9 +233,49 @@ async function copy(text, el, ok) {
   catch (e) { el.textContent = "Couldn't copy here."; }
 }
 $("csv").onclick = () => {
-  const u = U(), t = `date,hours,earned_${st().cur.toLowerCase()},${u === "km" ? "km" : "miles"},mileage_deduction\n` + S.shifts.map(x => [x.d, x.hrs, x.e.toFixed(2), x.mi, (x.mi * st().irs).toFixed(2)].join(",")).join("\n");
-  copy(t, $("csvMsg"), "Copied. Paste it into a note or email.");
+  const s = st(), u = U(), c = s.cur, q = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v;
+  const tm = ms => ms ? new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const L = S.shifts.slice().sort((a, b) => a.d.localeCompare(b.d) || (a.st || 0) - (b.st || 0));
+  const rows = [["Date", "Start", "End", "Hours", "Odometer Start", "Odometer End", u === "km" ? "Km" : "Miles", "Purpose", "Apps", "Orders", `Earned (${c})`, `Mileage Deduction (${c})`]];
+  const tot = {};
+  L.forEach(x => {
+    const apps = [...new Set((x.off || []).map(o => o[2]).filter(Boolean))].join(" + ");
+    rows.push([x.d, tm(x.st), tm(x.en), x.hrs.toFixed(2), x.o0 || "", x.o1 || "", x.mi, "Food delivery", apps, x.n != null ? x.n : "", x.e.toFixed(2), (x.mi * s.irs).toFixed(2)]);
+    const Y = x.d.slice(0, 4), t = tot[Y] = tot[Y] || { h: 0, d: 0, n: 0, e: 0 }; t.h += x.hrs; t.d += x.mi; t.n += x.n || 0; t.e += x.e;
+  });
+  Object.keys(tot).forEach(Y => { const t = tot[Y]; rows.push([`Total ${Y}`, "", "", t.h.toFixed(2), "", "", T.r1(t.d), "", "", t.n, t.e.toFixed(2), (t.d * s.irs).toFixed(2)]); });
+  copy(rows.map(r => r.map(q).join(",")).join("\n"), $("csvMsg"), "Copied. Paste it into a note, email or spreadsheet.");
 };
+
+function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+function taxView(X, due) {
+  const el = $("taxInfo"), s = st(), u = U(), row = (a, b) => `<div class="li"><span>${a}</span><b>${b}</b></div>`;
+  if (!taxTip) { el.hidden = true; return; }
+  const dist = Math.round(X.d).toLocaleString() + " " + u, cents = { USD: "¢", CAD: "¢", AUD: "¢", NZD: "¢", GBP: "p" }[s.cur],
+    rate = s.irs < 1 && cents ? T.r2(s.irs * 100) + cents + "/" + u : m(s.irs) + "/" + u;
+  let h;
+  if (taxTip === "ded") {
+    h = `<h3>Tax Deduction</h3>` + (s.irs ? row(`${dist} × ${rate}`, m0(X.ded)) : `<p>Set your mileage rate in Settings → Taxes to see this.</p>`)
+      + `<p>This isn't cash back. It's taken off what you earned before tax is worked out, so you pay tax on less.</p>
+      <p>Each accepted offer adds its distance plus the drive back. For the most exact number, enter your odometer in Shift → Edit Totals.</p>`;
+  } else {
+    const per100 = X.e ? Math.round(X.save / X.e * 100) : Math.round(s.tax);
+    h = `<h3>Save for Taxes</h3>` + row("Earned", m0(X.e)) + row("− Tax Deduction", m0(X.ded)) + row("= Taxable Profit", m0(X.profit)) + row(`× ${s.tax}%`, m0(X.save))
+      + `<p>Put aside about <b>${m0(per100)} of every ${m0(100)}</b> you make.</p>`
+      + (s.country === "US" ? `<p>Gig drivers pay about 15% self-employment tax plus income tax, so 25–30% is common. Pay 4 times a year: Apr 15, Jun 15, Sep 15 and Jan 15${due ? ` (next: <b>${due.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</b>)` : ""}.</p>` : "");
+    const now = new Date(), L = T.taxYear(S.shifts, s, now.getFullYear() - 1);
+    if (now.getMonth() < 4 && L.n) h += `<div class="zg">Last Year (${L.year})</div>` + row("Earned", m0(L.e)) + row("Tax Deduction", m0(L.ded)) + row("Save for Taxes", m0(L.save));
+  }
+  el.innerHTML = h + `<p class="mute">Change the rate or % in Settings → Taxes. Estimates only, not tax advice.</p><button class="closeSec" id="taxX" type="button">Close</button>`;
+  el.hidden = false;
+}
+$("kp").addEventListener("click", e => {
+  const t = e.target.closest("[data-tip]"); if (!t) return;
+  taxTip = taxTip === t.dataset.tip ? null : t.dataset.tip; money();
+  if (taxTip) setTimeout(() => $("taxInfo").scrollIntoView({ block: "nearest", behavior: "smooth" }), 30);
+});
+$("kp").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset.tip) { e.preventDefault(); e.target.click(); } });
+$("taxInfo").addEventListener("click", e => { if (e.target.id === "taxX") { taxTip = null; money(); } });
 
 function insightsView() {
   const I = T.insights(S.shifts), row = (a, b) => `<div class="li"><span>${a}</span><b>${b}</b></div>`;
@@ -344,10 +402,10 @@ function labels() {
   const u = U(), y = Y(), t = T.effType(st()), E = T.EFF[t];
   return { goal: `Daily Goal (${y})`, hr: `Target (${y}/hr)`, good: `Take It At (${y}/${u})`, bad: `Pass Under (${y}/${u})`, minPay: `Minimum Pay (${y})`,
     pick: u === "km" ? "km to Restaurant" : "Miles to Restaurant", gas: E ? E.price.replace("¤", y) : "", eff: E ? E.label : "",
-    wear: `Upkeep (${y}/${u})`, pace: `Drive Time (min/${u})`, tax: "Tax Savings (%)", irs: `Mileage Rate (${y}/${u})` };
+    wear: `Upkeep (${y}/${u})`, pace: `Drive Time (min/${u})`, tax: "Save for Taxes (%)", irs: `Mileage Rate (${y}/${u})` };
 }
 const HELP = { pick: "How far restaurants usually are from where you wait", wear: "Tires, oil and repairs", bad: "In between, a strong $/hr still makes it a Take It",
-  irs: "Check your local tax rules", pace: "Average minutes per distance while delivering" };
+  irs: "Deduction per distance driven for work. Check your local tax rules", tax: "Share of profit (after the deduction) to put aside", pace: "Average minutes per distance while delivering" };
 const TEXT = {};
 function setup() {
   const s = st(), L = labels(), fuel = s.fuel !== "none";
@@ -458,6 +516,7 @@ function closeAll() {
   document.querySelectorAll("section details[open]").forEach(d => { d.open = false; });
   if ($("edit")) $("edit").hidden = true;
   $("sheet").hidden = true;
+  if (taxTip) { taxTip = null; money(); }
 }
 function route() {
   let id = location.hash.slice(1); const toSet = id === "settings", toAreas = id === "areas";

@@ -175,3 +175,13 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 #more details[open]>summary::after{border-color:var(--accent)}
 .closeSec{display:block;width:100%;margin-top:14px;background:none;color:var(--accent);font-weight:600;min-height:44px}
 #more details.card{scroll-margin-top:calc(env(safe-area-inset-top) + 12px)}
+/* Money tiles: the two tax numbers are tappable and open a plain-language breakdown. */
+.kp div:last-child{grid-column:1/-1}
+.kp .tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kp .tap span{color:var(--accent);font-weight:600}
+.kp .tap.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.kp .tap:active{opacity:.6}
+.kp small{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.taxInfo{margin-top:10px;padding:4px 16px 8px;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.taxInfo h3{margin:12px 0 4px;font-size:20px;color:var(--accent)}
+.taxInfo p{margin:12px 0 0;font-size:15px;line-height:1.4}.taxInfo p.mute{font-size:13px}

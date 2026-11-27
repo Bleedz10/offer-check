@@ -315,6 +315,7 @@ const pos = v => { v = +v; return isFinite(v) && v > 0 ? v : 0; };
 const normShift = x => {
   const o = { d: String(x.d || ""), hrs: pos(x.hrs), e: pos(x.e != null ? x.e : (+x.dd || 0) + (+x.ue || 0) + (+x.ot || 0)), mi: pos(x.mi) };
   if (x.st) o.st = +x.st; if (x.en) o.en = +x.en; if (x.n != null) o.n = +x.n; if (x.ps != null) o.ps = +x.ps;
+  if (pos(x.o0) && pos(x.o1) > pos(x.o0)) { o.o0 = pos(x.o0); o.o1 = pos(x.o1); } // odometer readings
   if (Array.isArray(x.off)) o.off = x.off.filter(a => Array.isArray(a)).map(a => a.length > 2 ? [+a[0] || 0, +a[1] || 0, String(a[2] || ""), +a[3] || 0] : [+a[0] || 0, +a[1] || 0]);
   return o;
 };
@@ -347,7 +348,8 @@ function migrate(raw) {
   S.areas = Array.isArray(raw.areas) ? raw.areas.filter(a => a && a.id).map(a => ({ id: String(a.id), name: String(a.name || "Area").slice(0, 40), back: pos(a.back), kind: ["hot", "busy", "some", "dead"].includes(a.kind) ? a.kind : "busy" })) : [];
   if (S.active && (typeof S.active !== "object" || !isFinite(+S.active.start) || +S.active.start <= 0)) S.active = null;
   if (S.active) {
-    S.active = { ...S.active, start: +S.active.start, passes: pos(S.active.passes),
+    const fin = v => isFinite(+v) ? +v : 0;
+    S.active = { ...S.active, start: +S.active.start, passes: pos(S.active.passes), adjE: fin(S.active.adjE), adjM: fin(S.active.adjM), o0: pos(S.active.o0), o1: pos(S.active.o1),
       offers: (Array.isArray(S.active.offers) ? S.active.offers : []).filter(o => o && typeof o === "object").map(o => ({ ...o, p: pos(o.p != null ? o.p : o.pay), mi: pos(o.mi) })) };
   }
 
@@ -399,8 +401,8 @@ function convertUnits(S, to) {
   else if (t0 === "l100" && t1 === "mpg_us") ns.gas = r2(num(s.gas) * GAL);
   return { ...S, set: ns,
     areas: S.areas.map(a => ({ ...a, back: r1(a.back * f) })),
-    shifts: S.shifts.map(x => ({ ...x, mi: r1(x.mi * f), ...(x.off ? { off: x.off.map(o => o.length > 2 ? [o[0], o[1], o[2], r1(o[3] * f)] : o) } : {}) })),
-    active: S.active ? { ...S.active, offers: S.active.offers.map(o => ({ ...o, mi: r1(num(o.mi) * f) })) } : null };
+    shifts: S.shifts.map(x => ({ ...x, mi: r1(x.mi * f), ...(x.o0 ? { o0: r1(x.o0 * f), o1: r1(x.o1 * f) } : {}), ...(x.off ? { off: x.off.map(o => o.length > 2 ? [o[0], o[1], o[2], r1(o[3] * f)] : o) } : {}) })),
+    active: S.active ? { ...S.active, adjM: r1(num(S.active.adjM) * f), o0: r1(num(S.active.o0) * f), o1: r1(num(S.active.o1) * f), offers: S.active.offers.map(o => ({ ...o, mi: r1(num(o.mi) * f) })) } : null };
 }
 
 function exportState(S) { return JSON.stringify({ app: "takeit", ...S }); }
@@ -445,6 +447,32 @@ function insights(shifts) {
   return { n: L.length, days, bestDay, times, bestTime, took, passed, passRate: took + passed ? passed / (took + passed) : null, apps };
 }
 
+/* ---------- Taxes (rough estimates, not tax advice) ---------- */
+// One year's totals: mileage deduction = distance × rate; set aside = tax % of what's left after it.
+function taxYear(shifts, s, year) {
+  const L = shifts.filter(x => String(x.d).startsWith(String(year)));
+  const e = L.reduce((t, x) => t + x.e, 0), h = L.reduce((t, x) => t + x.hrs, 0), d = L.reduce((t, x) => t + x.mi, 0);
+  const ded = d * num(s.irs), profit = Math.max(0, e - ded);
+  return { year: +year, n: L.length, e, h, d, ded, profit, save: profit * num(s.tax) / 100 };
+}
+// US estimated-tax due dates (Apr 15, Jun 15, Sep 15, Jan 15; a weekend date moves to Monday). Other countries: null.
+function nextTaxDue(country, date) {
+  if (country !== "US") return null;
+  const y = date.getFullYear(), today = new Date(y, date.getMonth(), date.getDate());
+  const list = [[y, 0], [y, 3], [y, 5], [y, 8], [y + 1, 0]].map(([yy, mo]) => {
+    const d = new Date(yy, mo, 15), wd = d.getDay();
+    if (wd === 6) d.setDate(17); else if (wd === 0) d.setDate(16);
+    return d;
+  });
+  return list.find(d => d >= today);
+}
+// Live shift totals: logged offers plus the driver's own corrections; odometer readings win for distance.
+function shiftEarn(a) { return Math.max(0, a.offers.reduce((t, o) => t + o.p, 0) + (+a.adjE || 0)); }
+function shiftDist(a) {
+  if (a.o0 > 0 && a.o1 > a.o0) return r1(a.o1 - a.o0);
+  return Math.max(0, r1(a.offers.reduce((t, o) => t + o.mi, 0) + (+a.adjM || 0)));
+}
+
 /* ---------- Formatting ---------- */
 const fmtCache = {};
 function money(x, cur, dp) {
@@ -460,6 +488,6 @@ function symbol(cur) {
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
   baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, kmBetween, areasFromMap, mergeAreas, freshState, migrate,
-  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear };
+  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear, taxYear, nextTaxDue, shiftEarn, shiftDist };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);
