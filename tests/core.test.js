@@ -270,5 +270,24 @@ test("Odometer and corrections survive save/load and unit switch", () => {
   const K = T.convertUnits(S, "km"); near(K.shifts[0].o1, 193.1, 0.1); near(K.active.adjM, 6.4, 0.1);
 });
 
+test("Shopping apps: which apps shop, and today's mode", () => {
+  eq(T.isShop("Instacart"), true); eq(T.isShop(" shipt "), true); eq(T.isShop("DoorDash"), false);
+  eq(T.shopMode(["Instacart"]), "all"); eq(T.shopMode(["DoorDash", "Uber Eats"]), "none"); eq(T.shopMode(["DoorDash", "Instacart"]), "mixed");
+});
+test("Shopping time lowers $/hr and can change the verdict", () => {
+  const s = T.defaultsFor("US", "car"), base = { p: 20, d: 6, area: null, home: false, s, learn: {}, op: false };
+  const a = T.analyze(base), b = T.analyze({ ...base, shop: true });
+  eq(a.extra, 0); eq(b.extra, 20); near(b.mins - a.mins, 20, 0.001); eq(b.hr < a.hr, true);
+  eq(a.w, "TAKE IT"); eq(b.w !== "TAKE IT", true, "20 extra minutes should cost the TAKE IT");
+  eq(T.tripMins(6, s, 1, 20) - T.tripMins(6, s, 1), 20);
+});
+test("Shopping time setting and known apps are cleaned", () => {
+  const c = T.cleanSet({ ...T.defaultsFor("US", "car"), shop: "junk", known: ["Instacart", "", "Instacart", 5, "A very long app name here"] });
+  eq(c.shop, 20); eq(c.known, ["Instacart", "5", "A very long ap"]);
+  eq(T.cleanSet({ ...T.defaultsFor("US", "car"), shop: 999 }).shop, 240);
+  const old = T.migrate({ ver: 3, set: { ...T.defaultsFor("US", "car"), shop: undefined }, shifts: [] });
+  eq(old.set.shop, 20, "older saves get the default"); eq(old.set.known, []);
+});
+
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);

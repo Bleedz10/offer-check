@@ -27,11 +27,11 @@ const unitWord = () => T.UNITS[U()].word;
 const distLabel = () => U() === "km" ? "km" : "Miles";
 
 /* ---------- Offer ---------- */
-let F = { p: "", mi: "" }, slot = "p", spT, zId = null, home = false, lastV = "";
+let F = { p: "", mi: "", shop: false }, slot = "p", spT, zId = null, home = false, lastV = "";
 $("pad").innerHTML = ["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(k => `<button data-k="${k}">${k}</button>`).join("");
 function setSlot(s) { slot = s; $("slP").classList.toggle("on", s === "p"); $("slM").classList.toggle("on", s === "mi"); }
 function show() { $("vP").textContent = F.p ? Y() + F.p : Y() + "–"; $("vM").textContent = F.mi || "–"; }
-function clear() { F = { p: "", mi: "" }; zId = null; home = false; setSlot("p"); show(); calc(); }
+function clear() { F = { p: "", mi: "", shop: false }; zId = null; home = false; setSlot("p"); show(); calc(); }
 $("slP").onclick = () => { if (F.p && F.mi) clear(); else setSlot("p"); };
 $("slM").onclick = () => setSlot("mi");
 $("pad").addEventListener("click", e => {
@@ -46,7 +46,9 @@ function say(t) { try { if (st().speak && window.speechSynthesis) { speechSynthe
 
 const area = (id = zId) => id === "near" ? T.nearHot(st()) : id ? S.areas.find(a => a.id === id) || null : null;
 const op = () => T.offPeak(new Date());
-const now = () => T.analyze({ p: n(F.p), d: n(F.mi), area: area(), home, s: st(), learn: S.learn, op: op() });
+const shopMode = () => T.shopMode(st().apps);
+const shopNow = () => shopMode() === "all" || (shopMode() === "mixed" && F.shop); // add shopping time to this offer?
+const now = () => T.analyze({ p: n(F.p), d: n(F.mi), area: area(), home, s: st(), learn: S.learn, op: op(), shop: shopNow() });
 const areaKind = a => T.kindOf(a, 0, st(), S.learn, op());
 const GH = { hot: "Hot Zones", busy: "Busy", some: "Slow", dead: "Dead: Drive Back Empty" };
 
@@ -63,11 +65,15 @@ function zRender() {
 }
 function zLabel(A) { return home ? "Heading Home" : area() ? area().name : n(F.mi) ? `~${Math.round(A.out)} ${U()} Out` : "Drop-Off"; }
 function chips(A, info) {
-  $("chips").innerHTML = `<button class="chip ${!home && n(F.mi) > 0 && A.kind !== "hot" ? "out" : ""}" id="zBtn">${esc(zLabel(A))} ▾</button>` + info.map(x => `<span class="chip ${x[1] || ""}">${esc(x[0])}</span>`).join("");
+  $("chips").innerHTML = `<button class="chip ${!home && n(F.mi) > 0 && A.kind !== "hot" ? "out" : ""}" id="zBtn">${esc(zLabel(A))} ▾</button>`
+    + (shopMode() === "mixed" ? `<button class="chip ${F.shop ? "" : "off"}" id="shopB">${F.shop ? "✓ Shopping Order" : "Shopping Order?"}</button>` : "") + info.map(x => `<span class="chip ${x[1] || ""}">${esc(x[0])}</span>`).join("");
 }
-$("chips").addEventListener("click", e => { if (e.target.closest("#zBtn")) { zRender(); $("sheet").hidden = false; } });
+$("chips").addEventListener("click", e => {
+  if (e.target.closest("#zBtn")) { zRender(); $("sheet").hidden = false; }
+  else if (e.target.closest("#shopB")) { F.shop = !F.shop; calc(); }
+});
 $("sheetX").onclick = () => { $("sheet").hidden = true; };
-addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) $("sheet").hidden = true; });
+addEventListener("keydown", e => { if (e.key === "Escape") { $("sheet").hidden = true; $("apSheet").hidden = true; } });
 $("sheet").addEventListener("click", e => {
   const b = e.target.closest("[data-z]");
   if (b) { zId = b.dataset.z || null; home = false; }
@@ -98,8 +104,9 @@ function calc() {
   if (A.c === "go" && A.real < s.good) info.push([`Great ${Y()}/hr`, ""]);
   if (!home && A.kind !== "hot") info.push(KS[A.kind]);
   if (A.empty) info.push([`+${A.empty} ${U()} Back`, ""]);
+  if (A.extra && shopMode() === "all") info.push([`+${Math.round(A.extra)} Min Shopping`, ""]);
   if (A.learned) info.push(["Learned", ""]);
-  const alt = T.altNear({ p, d, area: area(), home, s, learn: S.learn, op: op() }, A);
+  const alt = T.altNear({ p, d, area: area(), home, s, learn: S.learn, op: op(), shop: shopNow() }, A);
   if (alt) { $("valt").textContent = `If It Ends Near a Hot Zone: ${alt.w} · ${m0(alt.hr)}/hr`; $("valt").hidden = false; }
   chips(A, info); $("msg").textContent = "";
   clearTimeout(spT); spT = setTimeout(() => say(`${A.w}. About ${m0(A.hr)} an hour.`), 800);
@@ -110,7 +117,7 @@ function took(app) {
   if (!p || !n(F.mi) || !S.active) { $("msg").textContent = !S.active ? "Start Your Shift First" : !p ? "Enter Pay First" : `Enter ${distLabel()} First`; if (S.active && p) setSlot("mi"); return; }
   const t = Date.now(), A = now(), offers = S.active.offers;
   const prev = offers[offers.length - 1], learnt = T.learnFrom(S.learn, prev, t);
-  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st(), A.empty), ...(learnt ? { lk: prev.k } : {}) });
+  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st(), A.empty, T.isShop(app) ? st().shop : 0), ...(learnt ? { lk: prev.k } : {}) });
   save(); clear(); $("msg").textContent = `+${m(p)} Logged`; renderStat();
 }
 function passOffer() { if (S.active) { S.active.passes = (S.active.passes || 0) + 1; save(); } clear(); $("msg").textContent = ""; };
@@ -119,6 +126,7 @@ function startShift() { S.active = { start: Date.now(), offers: [], passes: 0 };
 $("startB").onclick = startShift;
 function renderStat() {
   const a = S.active, el = $("stat"); $("onB").hidden = !a; $("offB").hidden = !!a;
+  $("appsL").hidden = !!a; $("appsL").textContent = appsText() + " ›";
   if (!a) { el.hidden = true; return; }
   const h = (Date.now() - a.start) / 36e5, t = T.shiftEarn(a);
   el.hidden = false; el.textContent = `${Math.floor(h)}h ${Math.floor(h % 1 * 60)}m · ${m(t)}${h > .25 ? " · " + m0(t / h) + "/hr" : ""}`;
@@ -134,6 +142,41 @@ $("onB").addEventListener("click", e => {
   if (b.id === "pass") passOffer(); else if (b.dataset.app) took(st().apps[+b.dataset.app]);
 });
 
+/* ---------- Today's Apps ---------- */
+function appsText() { return st().apps.join(" · "); }
+function appsRender(msg) {
+  const s = st(), all = [...new Set(s.apps.concat(s.known || [], T.APPS.filter(a => a !== "Other")))];
+  $("apList").innerHTML = `<div class="pick">${all.map(a => `<button data-ap="${esc(a)}" class="${s.apps.includes(a) ? "on" : ""}">${esc(a)}${T.isShop(a) ? `<small>Shopping · +${Math.round(s.shop)} min per order</small>` : ""}</button>`).join("")}</div>
+    <div class="cityRow" style="margin-top:12px"><input id="apNew" placeholder="Other app" maxlength="14" autocomplete="off" enterkeyhint="done"><button class="ghost" id="apAdd">Add</button></div>
+    <p class="mute" id="apMsg" style="margin:10px 0 0;text-align:left">${msg || `Pick up to ${T.MAX_APPS}. Each gets its own Accepted button.`}</p>`;
+}
+function appsSet(list) {
+  const s = st(); s.apps = T.cleanApps(list); s.known = T.cleanKnown(s.apps.concat(s.known || []));
+  F.shop = false; save(); appBtns(); renderStat(); calc(); if (location.hash === "#today") today();
+}
+function appsOpen() { appsRender(); $("apSheet").hidden = false; }
+document.addEventListener("click", e => { if (e.target.closest("#appsL, .appsPick")) appsOpen(); });
+$("apX").onclick = () => { $("apSheet").hidden = true; };
+$("apSheet").addEventListener("click", e => {
+  if (e.target === $("apSheet")) { $("apSheet").hidden = true; return; }
+  const b = e.target.closest("[data-ap]");
+  if (b) {
+    const a = b.dataset.ap, cur = st().apps.slice(), i = cur.indexOf(a);
+    if (i >= 0) { if (cur.length === 1) return appsRender("Keep at least one app."); cur.splice(i, 1); }
+    else { if (cur.length >= T.MAX_APPS) return appsRender(`Up to ${T.MAX_APPS} at a time. Untick one first.`); cur.push(a); }
+    appsSet(cur); appsRender(); return;
+  }
+  if (e.target.id === "apAdd") apAdd();
+});
+$("apSheet").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "apNew") { e.preventDefault(); apAdd(); } });
+function apAdd() {
+  const v = $("apNew").value.trim().slice(0, 14); if (!v) return;
+  const cur = st().apps.slice();
+  if (cur.some(a => a.toLowerCase() === v.toLowerCase())) return appsRender();
+  if (cur.length >= T.MAX_APPS) { st().known = T.cleanKnown([v].concat(st().known || [])); save(); return appsRender(`Added. Untick one to use it, up to ${T.MAX_APPS} at a time.`); }
+  appsSet(cur.concat(v)); appsRender();
+}
+
 /* ---------- Shift ---------- */
 const CLOCK = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>';
 function today() {
@@ -141,7 +184,7 @@ function today() {
   if (!a) {
     const r = T.rush(new Date());
     b.innerHTML = `<div class="hero"><div class="icon">${CLOCK}</div><h2 style="margin:0">Ready to Go?</h2><div class="sub" style="color:${r[1] ? "var(--signhi)" : "var(--mute)"}">${r[0]}</div><button id="st" class="bigbtn">Start Shift</button></div>
-    <div class="kp" style="margin-top:10px"><div style="grid-column:auto;background:var(--card);border:1px solid var(--line);color:var(--ink)"><span style="color:var(--mute)">Daily Goal</span><b style="font-size:30px">${m0(s.goal)}</b></div><div><span>Target</span><b>${m0(s.hr)}/hr</b></div></div><a class="editlink" href="#settings">Edit Goals &amp; Settings</a>`;
+    <div class="kp" style="margin-top:10px"><div style="grid-column:auto;background:var(--card);border:1px solid var(--line);color:var(--ink)"><span style="color:var(--mute)">Daily Goal</span><b style="font-size:30px">${m0(s.goal)}</b></div><div><span>Target</span><b>${m0(s.hr)}/hr</b></div></div><button class="editlink appsPick" type="button">Driving For ${esc(appsText())} ›</button><a class="editlink" href="#settings" style="margin-top:0">Edit Goals &amp; Settings</a>`;
     $("st").onclick = () => { startShift(); today(); }; return;
   }
   const lastO = a.offers[a.offers.length - 1], lastMs = lastO ? lastO.t + (lastO.dm || 0) * 6e4 : a.start, lastAt = new Date(lastMs);
@@ -153,6 +196,7 @@ function today() {
   ${stale ? `<div class="card stale"><b>Forgot to End Your Shift?</b><p class="mute">Last order ${lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${lastAt.toDateString() !== new Date().toDateString() ? " " + lastAt.toLocaleDateString([], { weekday: "short" }) : ""}. End it there so your hours stay right.</p><button id="endLast">End at Last Order</button></div>` : ""}
   <button id="end" class="endbtn">End Shift</button>
   <div class="two" style="margin-top:8px"><button class="ghost" id="undo" ${a.offers.length ? "" : "disabled style='opacity:.4'"}>Undo Last</button><button class="ghost" id="editT">Edit Totals</button></div>
+  <button class="editlink appsPick" type="button">Driving For ${esc(appsText())} ›</button>
   <div class="card" id="edit" hidden style="margin-top:8px;padding:14px"><div class="grid"><label>Total Earned<input id="eE" inputmode="decimal" value="${t.toFixed(2)}"></label><label>Total ${distLabel()}<input id="eM" inputmode="decimal" value="${d.toFixed(1)}" ${odo ? "readonly" : ""}></label>
   <label>Odometer Start<input id="eO0" inputmode="decimal" placeholder="Optional" value="${a.o0 || ""}"></label><label>Odometer End<input id="eO1" inputmode="decimal" placeholder="Optional" value="${a.o1 || ""}"></label></div>
   <p class="mute" id="eMsg" style="font-size:13px;margin:10px 0 0">${odo ? "Using your odometer for the distance." : "Odometer gives the most accurate distance for taxes."}</p></div>`;
@@ -402,14 +446,15 @@ function labels() {
   const u = U(), y = Y(), t = T.effType(st()), E = T.EFF[t];
   return { goal: `Daily Goal (${y})`, hr: `Target (${y}/hr)`, good: `Take It At (${y}/${u})`, bad: `Pass Under (${y}/${u})`, minPay: `Minimum Pay (${y})`,
     pick: u === "km" ? "km to Restaurant" : "Miles to Restaurant", gas: E ? E.price.replace("¤", y) : "", eff: E ? E.label : "",
-    wear: `Upkeep (${y}/${u})`, pace: `Drive Time (min/${u})`, tax: "Save for Taxes (%)", irs: `Mileage Rate (${y}/${u})` };
+    wear: `Upkeep (${y}/${u})`, pace: `Drive Time (min/${u})`, tax: "Save for Taxes (%)", shop: "Shopping Time (min)", irs: `Mileage Rate (${y}/${u})` };
 }
 const HELP = { pick: "How far restaurants usually are from where you wait", wear: "Tires, oil and repairs", bad: "In between, a strong $/hr still makes it a Take It",
+  shop: "Added to Instacart, Shipt and Spark orders for the shopping",
   irs: "Deduction per distance driven for work. Check your local tax rules", tax: "Share of profit (after the deduction) to put aside", pace: "Average minutes per distance while delivering" };
 const TEXT = {};
 function setup() {
   const s = st(), L = labels(), fuel = s.fuel !== "none";
-  const groups = [["Goals", ["goal", "hr"]], ["Offer Rules", ["good", "bad", "minPay", "pick"]], ["Vehicle", (fuel ? ["gas", "eff"] : []).concat(["wear", "pace"])], ["Taxes", ["tax", "irs"]]];
+  const groups = [["Goals", ["goal", "hr"]], ["Offer Rules", ["good", "bad", "minPay", "pick", "shop"]], ["Vehicle", (fuel ? ["gas", "eff"] : []).concat(["wear", "pace"])], ["Taxes", ["tax", "irs"]]];
   const sel = (id, opts, val) => `<select data-s="${id}">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === val ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
   $("set").innerHTML = `<div class="zg">Basics</div><div class="grid">
     <label>Distance${sel("unit", [["mi", "Miles (mi)"], ["km", "Kilometres (km)"]], s.unit)}</label>
@@ -429,7 +474,7 @@ $("set").addEventListener("change", e => {
   save(); refreshAll();
 });
 $("set").addEventListener("input", e => {
-  if (e.target.dataset.ai != null) { st().apps = T.cleanApps([...$("set").querySelectorAll("[data-ai]")].map(x => x.value)); appBtns(); save(); return; }
+  if (e.target.dataset.ai != null) { st().apps = T.cleanApps([...$("set").querySelectorAll("[data-ai]")].map(x => x.value)); st().known = T.cleanKnown(st().apps.concat(st().known || [])); appBtns(); renderStat(); save(); calc(); return; }
   const k = e.target.dataset.k; if (!k) return; const raw = e.target.value;
   const v = /^\s*(\d+\.?\d*|\.\d+)\s*$/.test(raw) ? n(raw) : NaN;
   const mustBePositive = { goal: 1, hr: 1, good: 1, pace: 1, eff: st().fuel !== "none" };
@@ -525,7 +570,7 @@ let curTab = null;
 function closeAll() {
   document.querySelectorAll("section details[open]").forEach(d => { d.open = false; });
   if ($("edit")) $("edit").hidden = true;
-  $("sheet").hidden = true;
+  $("sheet").hidden = true; $("apSheet").hidden = true;
   if (taxTip) { taxTip = null; money(); }
 }
 function route() {

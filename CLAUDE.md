@@ -42,6 +42,11 @@ Goal: make it work for drivers anywhere and eventually sell it.
 - Offers remember `lk` (the learning key their tap added a wait sample to) so Undo can remove that sample.
 - A shift with nothing logged for 4+ hours shows "End at Last Order" (ends at last offer + its trip time).
 - `set.apps` is a list of 1–4 app names (`TK.cleanApps`); v2's `app1`/`app2` are migrated into it.
+- **Today's Apps:** a picker sheet (`#apSheet`) opened from the line at the top of Offer (before a shift) or
+  "Driving For …" on Shift. `set.known` remembers apps used before so they stay one tap away.
+- **Shopping apps** (`TK.SHOP_APPS`: Instacart, Shipt, Spark) add `set.shop` minutes (default 20) to an offer.
+  `TK.shopMode(apps)`: all shopping apps → always added; mixed → a "Shopping Order?" toggle on Offer; none → never.
+  The Accepted tap uses the tapped app to decide, so learned waits don't absorb shopping time.
 - The `window.claude` block at the bottom of `app.js` only syncs when running as a claude.ai artifact.
   Remove it once real accounts exist.
 
@@ -64,6 +69,7 @@ All distances are in the user's unit (mi or km); money in the user's currency.
    Empty distance: busy +1 mi (+2 km), slow +half the way back, dead +all of it.
    Off-peak (before 10:30, 2–4:30 pm, after 10 pm) shifts one step slower.
 4. Real $/unit = pay ÷ (offer + empty). Minutes = offer×pace + 6 + empty×pace×(1.7/2.2) + expected wait.
+   Plus shopping minutes for Instacart-style orders (see Today's Apps).
    `pace` is min per unit from the vehicle (car 2.2 min/mi, scooter 2.6, bike 4.5) — with 2.2 this is exactly the prototype formula.
 5. PASS if pay < `minPay`, or real $/unit < `bad` (unless $/hr ≥ 1.2×target → MAYBE).
    TAKE IT if $/hr ≥ target and either real $/unit ≥ `good`, or real $/unit ≥ `bad` and $/hr ≥ 1.2×target. Otherwise MAYBE.

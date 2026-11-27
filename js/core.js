@@ -33,7 +33,10 @@ const COUNTRIES = {
 
 const CURRENCIES = ["USD", "CAD", "GBP", "EUR", "AUD", "NZD", "MXN", "BRL", "INR", "ZAR", "SGD", "PHP", "JPY", "CHF", "SEK", "NOK", "DKK", "PLN"];
 
-const APPS = ["DoorDash", "Uber Eats", "Grubhub", "Instacart", "Deliveroo", "Just Eat", "SkipTheDishes", "Menulog", "Wolt", "Rappi", "DiDi Food", "Amazon Flex", "Shipt", "Other"];
+const APPS = ["DoorDash", "Uber Eats", "Grubhub", "Instacart", "Deliveroo", "Just Eat", "SkipTheDishes", "Menulog", "Wolt", "Rappi", "DiDi Food", "Amazon Flex", "Shipt", "Spark Driver", "Other"];
+// Apps where the driver shops the order first; their offers take extra minutes (set.shop).
+const SHOP_APPS = ["instacart", "shipt", "spark driver", "spark", "walmart spark"];
+const isShop = name => SHOP_APPS.includes(String(name || "").trim().toLowerCase());
 
 /* ---------- Vehicles (US units: mpg, or mi/kWh for EV; upkeep in USD/mi; pace in min/mi) ---------- */
 const VEHICLES = {
@@ -97,7 +100,7 @@ function defaultsFor(countryKey, vehicleKey) {
     goal: c.goal, hr: c.hr, good: c.good, bad: floorFor(c.good), minPay: c.minPay, pick: UNITS[c.unit].pick,
     gas: v.fuel === "ev" ? c.elec : v.fuel === "none" ? 0 : c.gas, eff: 0,
     wear: r3(v.wear * c.fx / d), pace: r2(v.pace / d),
-    tax: c.tax, irs: c.rate, speak: 0, apps: c.apps.slice()
+    tax: c.tax, irs: c.rate, shop: 20, speak: 0, apps: c.apps.slice(), known: []
   };
   s.eff = r1(effFromUS(v.eff, effType(s)));
   return s;
@@ -184,7 +187,7 @@ function waitFor(kind, key, home, learn) {
   return kind === "busy" || kind === "some" ? (w !== null ? w : kind === "busy" ? 3 : 10) : 0;
 }
 /* Minutes the offer itself takes, plus the empty drive back, so learned waits don't count that drive twice. */
-const tripMins = (d, s, empty) => { const pace = num(s.pace) || 2.2; return Math.round(num(d) * pace + 6 + num(empty) * pace * PACE_EMPTY); };
+const tripMins = (d, s, empty, extra) => { const pace = num(s.pace) || 2.2; return Math.round(num(d) * pace + 6 + num(empty) * pace * PACE_EMPTY + num(extra)); };
 
 /* After each "Took", the gap since the previous Took minus that delivery's time = observed wait in that area. */
 function learnFrom(learn, prev, now) {
@@ -197,10 +200,10 @@ function learnFrom(learn, prev, now) {
 }
 
 /* ---------- Verdict ---------- */
-function verdict(p, d, empty, wait, s) {
+function verdict(p, d, empty, wait, s, extra) {
   const pace = num(s.pace) || 2.2;
   const real = p / (d + empty), keep = p - (d + empty) * costPerUnit(s);
-  const mins = d * pace + 6 + empty * pace * PACE_EMPTY + wait, hr = p / (mins / 60);
+  const mins = d * pace + 6 + empty * pace * PACE_EMPTY + wait + num(extra), hr = p / (mins / 60);
   /* Three zones by real $/unit:
      ≥ good            → TAKE IT if $/hr meets the target, else MAYBE
      between bad–good  → TAKE IT if $/hr ≥ 1.2× target (great hourly makes up for it), MAYBE if ≥ target, else MAYBE
@@ -217,12 +220,13 @@ function verdict(p, d, empty, wait, s) {
 }
 
 /* Everything the Offer screen needs from pay + distance + chosen drop-off. */
-function analyze({ p, d, area, home, s, learn, op }) {
+function analyze({ p, d, area, home, s, learn, op, shop }) {
   const kind = kindOf(area, d, s, learn, op), out = outDist(area, d, s), key = areaKey(area, d, s);
   const empty = emptyDist(kind, out, home, s), wait = waitFor(kind, key, home, learn);
-  const res = { kind, out, key, base: baseKind(area, d, s), empty, wait, learned: learnedWait(learn, key) !== null };
+  const extra = shop ? num(s.shop) : 0; // shopping time for Instacart-style orders
+  const res = { kind, out, key, base: baseKind(area, d, s), empty, wait, extra, learned: learnedWait(learn, key) !== null };
   if (!p || !d) return res;
-  return { ...res, ...verdict(p, d, empty, wait, s) };
+  return { ...res, ...verdict(p, d, empty, wait, s, extra) };
 }
 
 /* ---------- Starter pack: Reading / Berks County, PA (approx. road miles back to the nearest hot zone) ---------- */
@@ -240,9 +244,9 @@ function starterAreas(packKey, unit) {
    (short drive back, short wait); its waits are learned under their own key "near". */
 function nearHot(s) { return { id: "near", name: "Near a Hot Zone", back: (UNITS[s.unit] || UNITS.mi).back, kind: "busy" }; }
 /* The answer if the trip ends near a hot zone — only when that would change the verdict. */
-function altNear({ p, d, area, home, s, learn, op }, main) {
+function altNear({ p, d, area, home, s, learn, op, shop }, main) {
   if (!p || !d || home || area || !main || main.kind === "hot" || main.kind === "busy") return null;
-  const alt = analyze({ p, d, area: nearHot(s), home: false, s, learn, op });
+  const alt = analyze({ p, d, area: nearHot(s), home: false, s, learn, op, shop });
   return alt.w !== main.w ? alt : null;
 }
 const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -331,6 +335,8 @@ function cleanSet(o) {
   for (const k in d) if (typeof d[k] === "number") { const v = +o[k]; s[k] = isFinite(v) && v >= 0 ? v : d[k]; }
   ["goal", "hr", "good", "pace"].forEach(k => { if (!(s[k] > 0)) s[k] = d[k] || 1; });
   if (s.tax > 100) s.tax = 100;
+  if (s.shop > 240) s.shop = 240;
+  s.known = cleanKnown(o.known);
   return s;
 }
 
@@ -447,6 +453,11 @@ function insights(shifts) {
   return { n: L.length, days, bestDay, times, bestTime, took, passed, passRate: took + passed ? passed / (took + passed) : null, apps };
 }
 
+/* Today's apps → shopping time: "all" (every app shops, always add it), "none", or "mixed" (driver flags the offer). */
+function shopMode(apps) { const n = (apps || []).filter(isShop).length; return !n ? "none" : n === (apps || []).length ? "all" : "mixed"; }
+// Apps the driver has used before, so the Today's Apps picker can offer them again.
+function cleanKnown(list) { const out = []; (Array.isArray(list) ? list : []).forEach(a => { a = String(a || "").trim().slice(0, 14); if (a && !out.includes(a) && out.length < 20) out.push(a); }); return out; }
+
 /* ---------- Taxes (rough estimates, not tax advice) ---------- */
 // One year's totals: mileage deduction = distance × rate; set aside = tax % of what's left after it.
 function taxYear(shifts, s, year) {
@@ -488,6 +499,6 @@ function symbol(cur) {
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
   baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, kmBetween, areasFromMap, mergeAreas, freshState, migrate,
-  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear, taxYear, nextTaxDue, shiftEarn, shiftDist };
+  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear, taxYear, nextTaxDue, shiftEarn, shiftDist, isShop, SHOP_APPS, shopMode, cleanKnown };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);
