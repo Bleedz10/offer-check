@@ -1,0 +1,125 @@
+/* Unit tests for js/core.js. Run in a browser via tests/index.html, or `node tests/run-node.js`. */
+(function (root) {
+const T = typeof module !== "undefined" && module.exports ? require("../js/core.js") : root.TK;
+const results = [];
+function test(name, fn) { try { fn(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, err: e.message }); } }
+function eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || ""} expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); }
+function near(a, b, tol, msg) { if (!(Math.abs(a - b) <= (tol ?? 0.01))) throw new Error(`${msg || ""} expected ≈${b}, got ${a}`); }
+
+// The owner's rules from the prototype: $2 per real mile, $25/hr, $7 minimum, 1.5 mi to restaurant, car pace 2.2 min/mi.
+const OWNER = { ...T.defaultsFor("US", "suv"), good: 2, bad: 2, hr: 25, minPay: 7, pick: 1.5, pace: 2.2 };
+const run = (o) => T.analyze({ area: null, home: false, s: OWNER, learn: {}, op: false, ...o });
+
+test("TAKE IT: $10 for 4 mi, busy area (matches prototype math)", () => {
+  const A = run({ p: 10, d: 4 });
+  eq(A.kind, "busy"); eq(A.empty, 1); eq(A.wait, 3);
+  near(A.real, 2); near(A.mins, 19.5); near(A.hr, 30.77); eq(A.w, "TAKE IT");
+});
+test("PASS: under minimum pay", () => eq(run({ p: 6, d: 1 }).w, "PASS"));
+test("PASS: slow area, low $/real mile", () => {
+  const A = run({ p: 8, d: 6 });
+  eq(A.kind, "some"); eq(A.empty, 2); eq(A.wait, 10); near(A.real, 1); eq(A.w, "PASS");
+});
+test("MAYBE: low $/mi but $/hr ≥ 1.2× target", () => { const A = run({ p: 12, d: 7, home: true }); eq(A.empty, 0); near(A.hr, 33.64); eq(A.w, "MAYBE"); });
+test("MAYBE: good $/mi but under $/hr target", () => {
+  const A = T.analyze({ p: 4, d: 2, area: null, home: true, s: { ...OWNER, minPay: 0 }, learn: {}, op: false });
+  near(A.hr, 23.08); eq(A.w, "MAYBE");
+});
+test("Auto mode: drop-off within 1 mi of the hot zone counts as hot", () => { const A = run({ p: 10, d: 2.5 }); eq(A.kind, "hot"); eq(A.empty, 0); });
+test("Dead zone: drive all the way back", () => {
+  const A = T.analyze({ p: 20, d: 12, area: { id: "x", name: "Far", back: 14, kind: "dead" }, home: false, s: OWNER, learn: {}, op: false });
+  eq(A.empty, 14); eq(A.wait, 0); eq(A.key, "x");
+});
+test("Off-peak shifts one step slower", () => { const A = run({ p: 10, d: 4, op: true }); eq(A.kind, "some"); eq(A.empty, 1); eq(A.wait, 10); });
+test("Learned wait (3+ samples) overrides the band", () => {
+  const A = run({ p: 10, d: 4, learn: { b0: [30, 30, 30] } }); eq(A.kind, "dead"); eq(A.empty, 3); eq(A.learned, true);
+  eq(run({ p: 10, d: 4, learn: { b0: [30, 30] } }).kind, "busy");
+});
+test("learnFrom records gap minus delivery time", () => {
+  const L = {};
+  eq(T.learnFrom(L, { k: "r5", kd: "busy", t: 1, dm: 20 }, 1 + 35 * 6e4), true); eq(L.r5, [15]);
+  eq(T.learnFrom(L, { k: "r1", kd: "hot", t: 1, dm: 20 }, 1 + 35 * 6e4), false);
+  eq(T.learnFrom(L, { k: "r5", kd: "busy", t: 1, dm: 0 }, 1 + 120 * 6e4), false);
+  eq(T.learnFrom(L, { k: "r5", kd: "busy", t: 1, dm: 0, home: true }, 1 + 10 * 6e4), false);
+  const M = { a: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] }; T.learnFrom(M, { k: "a", kd: "busy", t: 1, dm: 0 }, 1 + 9 * 6e4); eq(M.a.length, 10); eq(M.a[9], 9);
+});
+test("Vehicle cost per distance, every efficiency type", () => {
+  near(T.costPerUnit({ unit: "mi", fuel: "gas", gas: 3.30, eff: 19, wear: 0.12 }), 0.2937, 0.001);
+  near(T.costPerUnit({ unit: "mi", uk: 1, fuel: "gas", gas: 1.40, eff: 40, wear: 0.1 }), 0.2591, 0.001);
+  near(T.costPerUnit({ unit: "km", fuel: "gas", gas: 1.55, eff: 8, wear: 0.1 }), 0.224, 0.001);
+  near(T.costPerUnit({ unit: "mi", fuel: "ev", gas: 0.17, eff: 3.5, wear: 0.08 }), 0.1286, 0.001);
+  near(T.costPerUnit({ unit: "km", fuel: "ev", gas: 0.3, eff: 18, wear: 0.08 }), 0.134, 0.001);
+  near(T.costPerUnit({ unit: "km", fuel: "none", gas: 0, eff: 0, wear: 0.03 }), 0.03, 0.0001);
+});
+test("Country + vehicle defaults (Canada, car → km, L/100 km)", () => {
+  const s = T.defaultsFor("CA", "car");
+  eq(s.unit, "km"); eq(s.cur, "CAD"); eq(T.effType(s), "l100"); near(s.eff, 8.4, 0.05); near(s.pace, 1.37, 0.001); near(s.wear, 0.102, 0.001); eq(s.pick, 2.5);
+});
+test("Every country × vehicle gives usable settings", () => {
+  for (const c in T.COUNTRIES) for (const v in T.VEHICLES) {
+    const s = T.defaultsFor(c, v), cost = T.costPerUnit(s);
+    if (!(cost > 0 && isFinite(cost) && s.pace > 0 && s.good > 0 && s.app1 && s.app2)) throw new Error(`${c}/${v} bad: ${JSON.stringify(s)}`);
+  }
+});
+test("km bands scale (busy ≤5, slow ≤13)", () => { eq(T.band(4, "km"), 0); eq(T.band(6, "km"), 1); eq(T.band(14, "km"), 2); eq(T.band(4, "mi"), 1); });
+test("km user: $10 CAD for 6 km is TAKE IT", () => {
+  const s = T.defaultsFor("CA", "car"), A = T.analyze({ p: 10, d: 6, area: null, home: false, s, learn: {}, op: false });
+  eq(A.kind, "busy"); eq(A.empty, 2); near(A.real, 1.25); near(A.mins, 19.34, 0.02); eq(A.w, "TAKE IT");
+});
+test("applyVehicle switches to EV without touching goals", () => {
+  const s = T.applyVehicle({ ...T.defaultsFor("US", "car"), goal: 999 }, "ev");
+  eq(s.fuel, "ev"); eq(T.effType(s), "mikwh"); eq(s.eff, 3.5); eq(s.gas, 0.17); eq(s.goal, 999);
+});
+test("Miles → km → miles round trip", () => {
+  const S0 = { ...T.freshState(), set: T.defaultsFor("US", "suv"), areas: [{ id: "a", name: "X", back: 10, kind: "dead" }], shifts: [{ d: "2026-01-01", hrs: 2, e: 50, mi: 30 }] };
+  const K = T.convertUnits(S0, "km");
+  eq(K.set.unit, "km"); eq(T.effType(K.set), "l100"); near(K.set.good, 1.243, 0.001); near(K.areas[0].back, 16.1, 0.01); near(K.shifts[0].mi, 48.3, 0.01);
+  near(K.set.gas, 0.872, 0.001); near(K.set.eff, 12.4, 0.05);
+  near(T.costPerUnit(K.set) * T.KM, T.costPerUnit(S0.set), 0.01, "same cost per mile");
+  const M = T.convertUnits(K, "mi");
+  near(M.set.good, 2, 0.01); near(M.areas[0].back, 10, 0.05); near(M.shifts[0].mi, 30, 0.1); near(M.set.eff, 19, 0.1); eq(M.set.gas, 3.3);
+});
+test("Migrates the owner's prototype data", () => {
+  const raw = { set: { gas: 3.5, mpg: 17, r2: 1, r3: 1, good: 2, bad: 1.8, hr: 25, app1: "DoorDash", app2: "Uber", speak: 1 },
+    shifts: [{ d: "2026-05-01", hrs: 3, dd: 40, ue: 20, mi: 30 }], learn: { "3": [5, 6, 7], b1: [20, 20, 20] },
+    active: { start: 1, offers: [{ p: 9, mi: 4, z: 3, k: "3", t: 1 }, { pay: 8, mi: 2, z: -1, k: "b0", t: 2 }] } };
+  const S = T.migrate(raw);
+  eq(S.ver, 2); eq(S.set.unit, "mi"); eq(S.set.cur, "USD"); eq(S.set.eff, 17); eq(S.set.gas, 3.5); eq(S.set.bad, 1.8); eq(S.set.speak, 1); eq(S.set.app2, "Uber");
+  eq(S.areas.length, 23); eq(S.areas[3].name, "Reading city"); eq(S.areas[3].id, "r3");
+  eq(S.learn.r3, [5, 6, 7]); eq(S.learn["3"], undefined); eq(S.learn.b1, [20, 20, 20]);
+  eq(S.shifts[0].e, 60); eq(S.active.offers[0].z, "r3"); eq(S.active.offers[0].k, "r3"); eq(S.active.offers[1].z, null); eq(S.active.offers[1].p, 8);
+  near(T.costPerUnit(S.set), 3.5 / 17 + 0.12, 0.0001);
+});
+test("Old learning without r3 flag is dropped (stale zone indexes)", () => {
+  const S = T.migrate({ set: { r2: 1, good: 2, bad: 2 }, shifts: [], learn: { "3": [5, 6, 7], b0: [4, 4, 4] } });
+  eq(S.learn.r3, undefined); eq(S.learn.b0, [4, 4, 4]);
+});
+test("Fresh start needs setup", () => { const S = T.migrate(null); eq(S.set, null); eq(S.areas, []); });
+test("Backup export → import round trip, rejects junk", () => {
+  const S = { ...T.freshState(), set: T.defaultsFor("UK", "scooter"), shifts: [{ d: "2026-02-02", hrs: 1, e: 20, mi: 9 }], areas: T.starterAreas("reading_pa", "mi") };
+  const back = T.importState(T.exportState(S));
+  eq(back.set, S.set); eq(back.shifts, S.shifts); eq(back.areas.length, 23); eq(back.app, undefined);
+  let threw = 0; try { T.importState("hello"); } catch (e) { threw++; } try { T.importState('{"a":1}'); } catch (e) { threw++; } eq(threw, 2);
+});
+test("Starter pack converts to km", () => { const A = T.starterAreas("reading_pa", "km"); eq(A.find(a => a.name === "Hamburg").back, 25.7); });
+test("Insights: best day, best time, pass rate", () => {
+  const t = (h, mi) => new Date(2026, 10, 20, h, mi || 0).getTime();
+  const I = T.insights([
+    { d: "2026-11-20", hrs: 2, e: 50, mi: 20, st: t(17), en: t(19), n: 2, ps: 1, off: [[t(17, 30), 20], [t(18, 30), 30]] }, // Friday
+    { d: "2026-11-21", hrs: 2, e: 40, mi: 20, n: 3, ps: 5 },  // Saturday
+    { d: "2026-11-23", hrs: 3, e: 60, mi: 20 },               // Monday, no counts
+    { d: "bad", hrs: 1, e: 999, mi: 0 }
+  ]);
+  eq(I.n, 3); eq(I.bestDay.name, "Friday"); near(I.bestDay.hr, 25);
+  eq(I.bestTime.name, "Dinner"); near(I.bestTime.hr, 25);
+  eq(I.took, 5); eq(I.passed, 6); near(I.passRate, 6 / 11);
+});
+test("Money formatting uses the currency", () => {
+  const usd = T.money(12.5, "USD", 2), gbp = T.money(12.5, "GBP", 2);
+  if (!/12\.50/.test(usd) || !usd.includes("$")) throw new Error(usd);
+  if (!gbp.includes("£")) throw new Error(gbp);
+  eq(T.symbol("EUR"), "€");
+});
+
+if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
+})(typeof self !== "undefined" ? self : this);

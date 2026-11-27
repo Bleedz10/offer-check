@@ -1,0 +1,373 @@
+/* TakeIt UI. All math lives in core.js (global TK). */
+(() => {
+"use strict";
+const T = window.TK;
+const KEY = "takeit", OLD_KEY = "dashcopilot";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const n = T.num;
+
+/* ---------- State ---------- */
+let S;
+{ let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+  if (!raw) try { raw = JSON.parse(localStorage.getItem(OLD_KEY) || "null"); } catch (e) {} // owner's prototype data
+  S = T.migrate(raw); }
+let ref = null, tm = null;
+function save() {
+  S.updated = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (ref) { clearTimeout(tm); tm = setTimeout(() => ref.set(JSON.parse(JSON.stringify(S))).catch(() => {}), 1000); }
+}
+const st = () => S.set;
+const m = x => T.money(x, st().cur, 2), m0 = x => T.money(x, st().cur, 0);
+const U = () => st().unit, Y = () => T.symbol(st().cur);
+const unitWord = () => T.UNITS[U()].word;
+const distLabel = () => U() === "km" ? "km" : "Miles";
+
+/* ---------- Offer ---------- */
+let F = { p: "", mi: "" }, slot = "p", spT, zId = null, home = false, lastV = "";
+$("pad").innerHTML = ["1","2","3","4","5","6","7","8","9",".","0","⌫"].map(k => `<button data-k="${k}">${k}</button>`).join("");
+function setSlot(s) { slot = s; $("slP").classList.toggle("on", s === "p"); $("slM").classList.toggle("on", s === "mi"); }
+function show() { $("vP").textContent = F.p ? Y() + F.p : Y() + "–"; $("vM").textContent = F.mi || "–"; }
+function clear() { F = { p: "", mi: "" }; zId = null; home = false; setSlot("p"); show(); calc(); }
+$("slP").onclick = () => { if (F.p && F.mi) clear(); else setSlot("p"); };
+$("slM").onclick = () => setSlot("mi");
+$("pad").addEventListener("click", e => {
+  const b = e.target.closest("[data-k]"); if (!b) return; const k = b.dataset.k;
+  if (k === "⌫") { if (!F[slot] && slot === "mi") setSlot("p"); F[slot] = F[slot].slice(0, -1); }
+  else if (k === ".") { if (!F[slot].includes(".")) F[slot] = (F[slot] || "0") + "."; }
+  else if (F[slot].length < 5 && !/\.\d\d$/.test(F[slot])) F[slot] += k;
+  if (slot === "p" && /\.\d\d$/.test(F.p)) setSlot("mi");
+  $("msg").textContent = ""; show(); calc();
+});
+function say(t) { try { if (st().speak && window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t)); } } catch (e) {} }
+
+const area = (id = zId) => id ? S.areas.find(a => a.id === id) || null : null;
+const op = () => T.offPeak(new Date());
+const now = () => T.analyze({ p: n(F.p), d: n(F.mi), area: area(), home, s: st(), learn: S.learn, op: op() });
+const areaKind = a => T.kindOf(a, 0, st(), S.learn, op());
+const GH = { hot: "Hot Zones", busy: "Busy", some: "Slow", dead: "Dead: Drive Back Empty" };
+
+function zRender() {
+  const u = U(), off = op();
+  let h = `<div class="zb" style="grid-template-columns:1fr"><button data-z="">Auto<small>Guess From the ${u === "km" ? "km" : "Miles"}</small></button></div>`;
+  if (!S.areas.length) h += `<p class="mute" style="margin-top:12px">Add the places you deliver to and TakeIt will know which ones mean a long drive back.</p>`;
+  h += ["hot", "busy", "some", "dead"].map(k => {
+    const L = S.areas.filter(a => areaKind(a) === k); if (!L.length) return "";
+    return `<div class="zg">${GH[k]}${k !== "hot" && off ? " · Off-Peak" : ""}</div><div class="zb">${L.map(a => { const w = T.learnedWait(S.learn, a.id);
+      return `<button data-z="${esc(a.id)}">${esc(a.name)}<small>${a.back ? a.back + " " + u + " Back" : "Hot Zone"}${w !== null ? ` · ~${w} Min Wait` : ""}</small></button>`; }).join("")}</div>`;
+  }).join("");
+  $("zList").innerHTML = h;
+}
+function zLabel(A) { return home ? "Heading Home" : area() ? area().name : n(F.mi) ? `~${Math.round(A.out)} ${U()} Out` : "Drop-Off"; }
+function chips(A, info) {
+  $("chips").innerHTML = `<button class="chip ${!home && n(F.mi) > 0 && A.kind !== "hot" ? "out" : ""}" id="zBtn">${esc(zLabel(A))} ▾</button>` + info.map(x => `<span class="chip ${x[1] || ""}">${esc(x[0])}</span>`).join("");
+}
+$("chips").addEventListener("click", e => { if (e.target.closest("#zBtn")) { zRender(); $("sheet").hidden = false; } });
+$("sheet").addEventListener("click", e => {
+  const b = e.target.closest("[data-z]");
+  if (b) { zId = b.dataset.z || null; home = false; }
+  else if (e.target.id === "homeBtn") home = true;
+  else if (e.target.id === "editAreas") { $("sheet").hidden = true; return; }
+  else if (e.target !== $("sheet")) return;
+  $("sheet").hidden = true; calc();
+});
+
+function calc() {
+  if (!st()) return;
+  const p = n(F.p), d = n(F.mi), sg = $("sign"), s = st(), A = now();
+  sg.className = "sign";
+  if (!p || !d) {
+    $("vw").textContent = "READY"; $("vh").textContent = "";
+    $("vy").textContent = p ? `Now Enter ${distLabel()}` : op() ? "Off-Peak · Be Picky" : `${m(s.good).replace(/\.00$/, "")} a ${unitWord()} or It's a Pass`;
+    chips(A, []); return;
+  }
+  lastV = $("vw").textContent;
+  $("vw").textContent = A.w; $("vh").textContent = `${m0(A.hr)}/hr`;
+  $("vy").textContent = `${m(A.real)} per Real ${U()} · You Keep ${m(A.keep)}`;
+  sg.classList.add(A.c);
+  if (A.w !== lastV) try { if (navigator.vibrate) navigator.vibrate(A.c === "go" ? [60] : A.c === "stop" ? [40, 60, 40] : [30]); } catch (e) {}
+  const KS = { busy: ["Busy Area", ""], some: ["Slow Area", "warn"], dead: ["Dead Zone", "bad"] }, info = [];
+  if (A.c === "may" && A.hr < s.hr) info.push([`Under ${m0(s.hr)}/hr`, "warn"]);
+  else if (A.c === "may") info.push([A.empty ? "Good Pay, Long Drive Back" : "Good $/hr, Long Trip".replace("$", Y()), "warn"]);
+  if (!home && A.kind !== "hot") info.push(KS[A.kind]);
+  if (A.empty) info.push([`+${A.empty} ${U()} Back`, ""]);
+  if (A.learned) info.push(["Learned", ""]);
+  chips(A, info); $("msg").textContent = "";
+  clearTimeout(spT); spT = setTimeout(() => say(`${A.w}. About ${m0(A.hr)} an hour.`), 800);
+}
+
+function took(app) {
+  const p = n(F.p);
+  if (!p || !S.active) { $("msg").textContent = S.active ? "Enter Pay First" : "Start Your Shift First"; return; }
+  const t = Date.now(), A = now(), offers = S.active.offers;
+  T.learnFrom(S.learn, offers[offers.length - 1], t);
+  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st()) });
+  save(); clear(); $("msg").textContent = `+${m(p)} Logged`; renderStat();
+}
+$("pass").onclick = () => { if (S.active) { S.active.passes = (S.active.passes || 0) + 1; save(); } clear(); $("msg").textContent = ""; };
+$("clrB").onclick = () => { clear(); $("msg").textContent = ""; };
+function startShift() { S.active = { start: Date.now(), offers: [], passes: 0 }; save(); renderStat(); }
+$("startB").onclick = startShift;
+function renderStat() {
+  const a = S.active, el = $("stat"); $("onB").hidden = !a; $("offB").hidden = !!a;
+  if (!a) { el.hidden = true; return; }
+  const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((s, o) => s + o.p, 0);
+  el.hidden = false; el.textContent = `${Math.floor(h)}h ${Math.round(h % 1 * 60)}m · ${m(t)}${h > .25 ? " · " + m0(t / h) + "/hr" : ""}`;
+}
+setInterval(renderStat, 30000);
+$("tA1").onclick = () => took(st().app1); $("tA2").onclick = () => took(st().app2);
+function appBtns() { $("tA1").innerHTML = "Took<br>" + esc(st().app1); $("tA2").innerHTML = "Took<br>" + esc(st().app2); }
+
+/* ---------- Shift ---------- */
+const CLOCK = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>';
+function today() {
+  const a = S.active, b = $("todayBody"), s = st();
+  if (!a) {
+    const r = T.rush(new Date());
+    b.innerHTML = `<div class="hero"><div class="icon">${CLOCK}</div><h2 style="margin:0">Ready to Go?</h2><div class="sub" style="color:${r[1] ? "var(--signhi)" : "var(--mute)"}">${r[0]}</div><button id="st" class="bigbtn">Start Shift</button></div>
+    <div class="kp" style="margin-top:10px"><div style="grid-column:auto;background:var(--card);border:1px solid var(--line);color:var(--ink)"><span style="color:var(--mute)">Daily Goal</span><b style="font-size:30px">${m0(s.goal)}</b></div><div><span>Target</span><b>${m0(s.hr)}/hr</b></div></div><a class="editlink" href="#settings">Edit Goals &amp; Settings</a>`;
+    $("st").onclick = () => { startShift(); today(); }; return;
+  }
+  const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((x, o) => x + o.p, 0), d = a.offers.reduce((x, o) => x + o.mi, 0), pct = Math.min(100, t / s.goal * 100);
+  b.innerHTML = `<div class="hero live"><div class="sub">On Shift · ${T.rush(new Date())[0]}</div><div class="timer">${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, "0")}</div>
+  <div class="row3"><div><span>Earned</span><b>${m0(t)}</b></div><div><span>Per Hour</span><b>${h > .1 ? m0(t / h) : "–"}</b></div><div><span>Offers</span><b>${a.offers.length}</b></div></div>
+  <div class="goal"><div class="gl"><a href="#settings" style="color:inherit">Goal ${m0(s.goal)} ✎</a><b>${t >= s.goal ? "Goal Reached!" : m0(s.goal - t) + " to Go"}</b></div><div class="bar"><i style="width:${pct}%"></i></div><small>${t < s.goal && h > .25 && t > 0 ? "About " + ((s.goal - t) / (t / h)).toFixed(1) + " more hours at this pace" : "&nbsp;"}</small></div></div>
+  <button id="end" class="endbtn">End Shift</button>
+  <div class="two" style="margin-top:8px"><button class="ghost" id="undo" ${a.offers.length ? "" : "disabled style='opacity:.4'"}>Undo Last</button><button class="ghost" id="editT">Edit Totals</button></div>
+  <div class="card" id="edit" hidden style="margin-top:8px;padding:14px"><div class="grid"><label>Total Earned<input id="eE" inputmode="decimal" value="${t.toFixed(2)}"></label><label>Total ${distLabel()}<input id="eM" inputmode="decimal" value="${d.toFixed(1)}"></label></div></div>`;
+  $("editT").onclick = () => { $("edit").hidden = !$("edit").hidden; };
+  $("end").onclick = e => {
+    if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Tap Again to End Shift"; return; }
+    const en = Date.now();
+    S.shifts.unshift({ d: new Date(a.start).toLocaleDateString("en-CA"), hrs: Math.round(h * 100) / 100, e: n($("eE").value), mi: n($("eM").value),
+      st: a.start, en, n: a.offers.length, ps: a.passes || 0, off: a.offers.map(o => [o.t, o.p]) });
+    S.active = null; save(); today(); location.hash = "more";
+  };
+  $("undo").onclick = () => { if (a.offers.length) { a.offers.pop(); save(); today(); renderStat(); } };
+}
+setInterval(() => { if (location.hash === "#today" && !document.activeElement.matches("input")) today(); }, 30000);
+
+/* ---------- Money ---------- */
+function money() {
+  const s = st(), y = String(new Date().getFullYear()); $("yr").textContent = y + " So Far";
+  const L = S.shifts.filter(x => x.d.startsWith(y));
+  const e = L.reduce((t, x) => t + x.e, 0), h = L.reduce((t, x) => t + x.hrs, 0), d = L.reduce((t, x) => t + x.mi, 0), ded = d * s.irs;
+  $("kp").innerHTML = [["Earned", m0(e)], ["Per Hour", h ? m(e / h) : "–"], ["Hours", h.toFixed(1)], ["Tax Deduction", s.irs ? m0(ded) : "Set Rate"], ["Save for Taxes", m0(Math.max(0, e - ded) * s.tax / 100)]]
+    .map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join("");
+  $("list").innerHTML = S.shifts.length ? S.shifts.map((x, i) => `<div class="li"><span>${esc(x.d)} · ${x.hrs.toFixed(1)}h · ${x.mi} ${U()}</span><b>${m(x.e)} <button class="ghost" data-del="${i}" style="width:auto;min-height:34px;padding:2px 10px;font-size:13px">Delete</button></b></div>`).join("") : `<p class="mute">No Shifts Yet</p>`;
+  $("pML").firstChild.textContent = distLabel();
+  insightsView(); hotList(); howView();
+}
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Sure?"; return; }
+  S.shifts.splice(+b.dataset.del, 1); save(); money();
+});
+$("pAdd").onclick = () => {
+  if (!$("pD").value) return;
+  S.shifts.push({ d: $("pD").value, hrs: n($("pH").value), e: n($("pE").value), mi: n($("pM").value) });
+  S.shifts.sort((a, b) => b.d.localeCompare(a.d)); ["pD", "pH", "pE", "pM"].forEach(i => $(i).value = ""); save(); money();
+};
+async function copy(text, el, ok) {
+  try { await navigator.clipboard.writeText(text); el.textContent = ok; }
+  catch (e) { el.textContent = "Couldn't copy here."; }
+}
+$("csv").onclick = () => {
+  const u = U(), t = `date,hours,earned_${st().cur.toLowerCase()},${u === "km" ? "km" : "miles"},mileage_deduction\n` + S.shifts.map(x => [x.d, x.hrs, x.e.toFixed(2), x.mi, (x.mi * st().irs).toFixed(2)].join(",")).join("\n");
+  copy(t, $("csvMsg"), "Copied. Paste it into a note or email.");
+};
+
+function insightsView() {
+  const I = T.insights(S.shifts), row = (a, b) => `<div class="li"><span>${a}</span><b>${b}</b></div>`;
+  if (I.n < 3) { $("ins").innerHTML = `<p class="mute">Finish ${3 - I.n} more shift${3 - I.n > 1 ? "s" : ""} to see your best days and times.</p>`; return; }
+  let h = "";
+  if (I.bestDay) h += row("Best Day", `${I.bestDay.name} · ${m0(I.bestDay.hr)}/hr`);
+  if (I.bestTime) h += row("Best Time", `${I.bestTime.name} · ${m0(I.bestTime.hr)}/hr`);
+  if (I.passRate !== null) h += row("Pass Rate", `${Math.round(I.passRate * 100)}% <small>${I.passed} of ${I.took + I.passed}</small>`);
+  const days = I.days.slice().sort((a, b) => b.hr - a.hr);
+  if (days.length > 1) h += `<div class="zg">By Day</div>` + days.map(x => row(x.name, `${m0(x.hr)}/hr <small>${x.n}×</small>`)).join("");
+  if (I.times.length > 1) h += `<div class="zg">By Time</div>` + I.times.slice().sort((a, b) => b.hr - a.hr).map(x => row(x.name, `${m0(x.hr)}/hr <small>${x.h.toFixed(1)}h</small>`)).join("");
+  $("ins").innerHTML = `<div class="ins">${h}</div>`;
+}
+function hotList() {
+  const hot = S.areas.filter(a => a.kind === "hot").map(a => esc(a.name));
+  $("hotList").innerHTML = hot.length ? `Your Hot Zones: ${hot.join(" · ")}. Wait in whichever one is closest.` : `Wait near the busiest group of restaurants. Add it as a Hot Zone in My Areas.`;
+}
+function howView() {
+  const s = st(), u = U();
+  $("how").innerHTML = [["Real " + (u === "km" ? "km" : "Miles"), "Offer + Drive Back"], ["TAKE IT", `${m(s.good)}+ per Real ${u} &amp; ${m0(s.hr)}/hr`], ["You Keep", `Pay − ${m(T.costPerUnit(s))}/${u} Vehicle Cost`], ["Learns", "Your Wait After Each Drop-Off"]]
+    .map(r => `<div class="li"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("");
+}
+
+/* ---------- My Areas ---------- */
+const KINDS = [["hot", "Hot"], ["busy", "Busy"], ["some", "Slow"], ["dead", "Dead"]];
+function areasView() {
+  const u = U();
+  $("areas").innerHTML = S.areas.length
+    ? `<div class="areaHead"><span>Name</span><span>${u} Back</span><span>Type</span><span></span></div>` + S.areas.map(a => `<div class="area" data-id="${esc(a.id)}"><input data-f="name" maxlength="40" value="${esc(a.name)}" aria-label="Name"><input data-f="back" inputmode="decimal" value="${a.back}" aria-label="${u} back to hot zone"><select data-f="kind" aria-label="Type">${KINDS.map(k => `<option value="${k[0]}"${a.kind === k[0] ? " selected" : ""}>${k[1]}</option>`).join("")}</select><button data-del="1" aria-label="Delete">✕</button></div>`).join("")
+    : `<p class="mute">Add your hot zones (where you wait) and the towns you deliver to, with how far each is back to a hot zone.</p>`;
+  $("aPack").hidden = S.areas.some(a => /^r\d+$/.test(a.id));
+}
+$("areas").addEventListener("input", e => {
+  const row = e.target.closest("[data-id]"), f = e.target.dataset.f; if (!row || !f) return;
+  const a = S.areas.find(x => x.id === row.dataset.id); if (!a) return;
+  if (f === "back") { const v = n(e.target.value); if (e.target.value !== "" && v >= 0) { a.back = v; e.target.style.borderColor = ""; } else { e.target.style.borderColor = "var(--stop)"; return; } }
+  else if (f === "kind") { a.kind = e.target.value; if (a.kind === "hot") { a.back = 0; row.querySelector("[data-f=back]").value = 0; } }
+  else a[f] = e.target.value.trim() || "Area";
+  save(); calc(); hotList();
+});
+$("areas").addEventListener("change", e => { if (e.target.dataset.f === "kind") e.target.dispatchEvent(new Event("input", { bubbles: true })); });
+$("areas").addEventListener("click", e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "?"; return; }
+  const id = b.closest("[data-id]").dataset.id; S.areas = S.areas.filter(a => a.id !== id); delete S.learn[id];
+  if (zId === id) zId = null; save(); areasView(); calc(); hotList();
+});
+$("aAdd").onclick = () => {
+  S.areas.push({ id: T.newId(), name: S.areas.some(a => a.kind === "hot") ? "New Town" : "My Hot Zone", back: 0, kind: S.areas.some(a => a.kind === "hot") ? "busy" : "hot" });
+  save(); areasView(); hotList();
+  const ins = $("areas").querySelectorAll("[data-f=name]"); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); }
+};
+$("aPack").onclick = () => {
+  const have = new Set(S.areas.map(a => a.id));
+  S.areas = S.areas.concat(T.starterAreas("reading_pa", U()).filter(a => !have.has(a.id))); save(); areasView(); hotList(); calc();
+};
+
+/* ---------- Settings ---------- */
+function labels() {
+  const u = U(), y = Y(), t = T.effType(st()), E = T.EFF[t];
+  return { goal: `Daily Goal (${y})`, hr: `Target (${y}/hr)`, good: `Take It At (${y}/${u})`, bad: `Pass Under (${y}/${u})`, minPay: `Minimum Pay (${y})`,
+    pick: u === "km" ? "km to Restaurant" : "Miles to Restaurant", gas: E ? E.price.replace("¤", y) : "", eff: E ? E.label : "",
+    wear: `Upkeep (${y}/${u})`, pace: `Drive Time (min/${u})`, tax: "Tax Savings (%)", irs: `Mileage Rate (${y}/${u})`, app1: "App 1", app2: "App 2" };
+}
+const HELP = { pick: "How far restaurants usually are from where you wait", wear: "Tires, oil and repairs", bad: "Same as Take It At for a strict rule",
+  irs: "Check your local tax rules", pace: "Average minutes per distance while delivering" };
+const TEXT = { app1: 1, app2: 1 };
+function setup() {
+  const s = st(), L = labels(), fuel = s.fuel !== "none";
+  const groups = [["Goals", ["goal", "hr"]], ["Offer Rules", ["good", "bad", "minPay", "pick"]], ["Vehicle", (fuel ? ["gas", "eff"] : []).concat(["wear", "pace"])], ["Taxes", ["tax", "irs"]], ["Apps", ["app1", "app2"]]];
+  const sel = (id, opts, val) => `<select data-s="${id}">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === val ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
+  $("set").innerHTML = `<div class="zg">Basics</div><div class="grid">
+    <label>Distance${sel("unit", [["mi", "Miles (mi)"], ["km", "Kilometres (km)"]], s.unit)}</label>
+    <label>Currency${sel("cur", T.CURRENCIES.map(c => [c, c + " " + T.symbol(c)]), s.cur)}</label>
+    <label style="grid-column:1/-1">Vehicle${sel("vehicle", Object.entries(T.VEHICLES).map(([k, v]) => [k, v.name]), s.vehicle)}</label></div>` +
+    groups.map(g => `<div class="zg">${g[0]}</div><div class="grid">${g[1].map(k => `<label>${L[k]}<input data-k="${k}" ${TEXT[k] ? 'maxlength="14" list="appList"' : 'inputmode="decimal"'} value="${esc(s[k])}">${HELP[k] ? `<small style="display:block;margin-top:2px">${HELP[k]}</small>` : ""}</label>`).join("")}</div>`).join("") +
+    `<datalist id="appList">${T.APPS.filter(a => a !== "Other").map(a => `<option value="${esc(a)}">`).join("")}</datalist>`;
+  $("spk").textContent = "Speak Verdict: " + (s.speak ? "On" : "Off"); appBtns();
+}
+function refreshAll() { $("slML").textContent = distLabel(); setup(); show(); calc(); money(); areasView(); renderStat(); if (location.hash === "#today") today(); }
+$("set").addEventListener("change", e => {
+  const k = e.target.dataset.s; if (!k) return; const v = e.target.value;
+  if (k === "unit") S = T.convertUnits(S, v);
+  else if (k === "cur") S.set = { ...st(), cur: v };
+  else if (k === "vehicle") S.set = T.applyVehicle(st(), v);
+  save(); refreshAll();
+});
+$("set").addEventListener("input", e => {
+  const k = e.target.dataset.k; if (!k) return; const raw = e.target.value;
+  if (TEXT[k]) { st()[k] = raw.trim() || (k === "app1" ? "App 1" : "App 2"); appBtns(); save(); return; }
+  const v = n(raw);
+  if (raw !== "" && v >= 0) { st()[k] = v; e.target.style.borderColor = ""; save(); calc(); money(); }
+  else e.target.style.borderColor = "var(--stop)";
+});
+$("rsLearn").onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = "Tap Again to Reset"; return; } S.learn = {}; save(); calc(); e.target.dataset.sure = ""; e.target.textContent = "Learning Cleared"; };
+$("reSetup").onclick = () => wizard(true);
+$("spk").onclick = () => { st().speak = st().speak ? 0 : 1; save(); setup(); say("Verdicts on"); };
+
+/* ---------- Backup ---------- */
+$("bCopy").onclick = () => copy(T.exportState(S), $("bMsg"), "Backup copied. Paste it into a note or email to keep it safe.");
+$("bLoad").onclick = e => {
+  const txt = $("bText").value; if (!txt.trim()) { $("bMsg").textContent = "Paste a backup first."; return; }
+  let next; try { next = T.importState(txt); } catch (err) { $("bMsg").textContent = "That doesn't look like a TakeIt backup."; return; }
+  if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = `Tap Again: Replace With ${next.shifts.length} Shifts`; return; }
+  e.target.dataset.sure = ""; e.target.textContent = "Restore From Backup";
+  S = next; save(); $("bText").value = ""; $("bMsg").textContent = "Restored."; refreshAll();
+};
+
+/* ---------- First-run setup ---------- */
+let W = null;
+function wizard(again) {
+  const s = st() || {};
+  W = { step: 0, again: !!again, country: s.country || guessCountry(), vehicle: s.vehicle || "car", apps: null, goal: null, hr: null, good: null };
+  $("setup").hidden = false; wRender();
+}
+function guessCountry() {
+  const l = (navigator.language || "en-US").toUpperCase(), r = l.split("-")[1] || "";
+  if (r === "GB") return "UK"; if (T.COUNTRIES[r]) return r;
+  if (["DE", "FR", "ES", "IT", "NL", "BE", "AT", "PT", "FI"].includes(r)) return "EU";
+  return "US";
+}
+function wRender() {
+  const c = T.COUNTRIES[W.country], d = T.defaultsFor(W.country, W.vehicle), y = T.symbol(c.cur), u = c.unit;
+  if (!W.apps) W.apps = c.apps.slice();
+  const top = `<div class="stepTop"><button class="ghost" id="wBack" ${W.step || W.again ? "" : "style='visibility:hidden'"}>${W.step ? "Back" : "Cancel"}</button><div class="dots">${[0, 1, 2, 3].map(i => `<i class="${i === W.step ? "on" : ""}"></i>`).join("")}</div><span style="width:72px"></span></div>`;
+  let h = "";
+  if (W.step === 0) h = `<p class="brand">TakeIt</p><h2 style="margin:0">Where Do You Drive?</h2>
+    <div class="pick">${Object.entries(T.COUNTRIES).map(([k, x]) => `<button data-c="${k}" class="${k === W.country ? "on" : ""}">${esc(x.name)}<small>${x.cur} · ${x.unit}</small></button>`).join("")}</div>
+    <div class="grow"></div><p class="fine">Not affiliated with DoorDash, Uber, Grubhub, Instacart or any delivery platform. Estimates only, not tax advice.</p>`;
+  else if (W.step === 1) h = `<h2 style="margin:0">What Do You Drive?</h2><div class="pick">${Object.entries(T.VEHICLES).map(([k, v]) => `<button data-v="${k}" class="${k === W.vehicle ? "on" : ""}">${esc(v.name)}</button>`).join("")}</div>`;
+  else if (W.step === 2) h = `<h2 style="margin:0">Which Apps?</h2><p class="mute" style="text-align:left;margin:0">Pick two. They become your Took buttons.</p>
+    <div class="pick">${T.APPS.filter(a => a !== "Other").map(a => `<button data-a="${esc(a)}" class="${W.apps.includes(a) ? "on" : ""}">${esc(a)}</button>`).join("")}</div>
+    <button id="wNext" ${W.apps.length === 2 ? "" : "disabled style='opacity:.4'"}>Next</button>`;
+  else h = `<h2 style="margin:0">Your Goals</h2><div class="grid">
+    <label>Daily Goal (${y})<input id="wGoal" inputmode="decimal" value="${W.goal ?? d.goal}"></label>
+    <label>Target (${y}/hr)<input id="wHr" inputmode="decimal" value="${W.hr ?? d.hr}"></label>
+    <label style="grid-column:1/-1">Take It At (${y}/${u})<input id="wGood" inputmode="decimal" value="${W.good ?? d.good}"><small style="display:block;margin-top:2px">Pay per real ${u}, counting the drive back</small></label></div>
+    <div class="grow"></div><button id="wDone" class="bigbtn">Start Using TakeIt</button><p class="fine">Change any of this later in Money → Settings.</p>`;
+  $("setupIn").innerHTML = top + h;
+}
+$("setupIn").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if (b.id === "wBack") { if (W.step) { W.step--; wRender(); } else $("setup").hidden = true; return; }
+  if (b.dataset.c) { if (W.country !== b.dataset.c) { W.apps = null; W.goal = W.hr = W.good = null; } W.country = b.dataset.c; W.step = 1; wRender(); return; }
+  if (b.dataset.v) { W.vehicle = b.dataset.v; W.step = 2; wRender(); return; }
+  if (b.dataset.a) { const a = b.dataset.a, i = W.apps.indexOf(a); if (i >= 0) W.apps.splice(i, 1); else { if (W.apps.length >= 2) W.apps.shift(); W.apps.push(a); } wRender(); return; }
+  if (b.id === "wNext") { W.step = 3; wRender(); return; }
+  if (b.id === "wDone") {
+    const d = T.defaultsFor(W.country, W.vehicle);
+    const g = n($("wGood").value) || d.good;
+    const next = { ...d, goal: n($("wGoal").value) || d.goal, hr: n($("wHr").value) || d.hr, good: g, bad: g, app1: W.apps[0], app2: W.apps[1], speak: st() ? st().speak : 0 };
+    if (st() && st().unit !== next.unit) S = T.convertUnits(S, next.unit); // keep past shifts and areas in the new unit
+    S.set = next; save(); $("setup").hidden = true; refreshAll(); history.replaceState(null, "", "#go"); route();
+  }
+});
+$("setupIn").addEventListener("input", e => { if (!W) return; const k = { wGoal: "goal", wHr: "hr", wGood: "good" }[e.target.id]; if (k) W[k] = e.target.value; });
+
+/* ---------- Tabs ---------- */
+function route() {
+  let id = location.hash.slice(1); const toSet = id === "settings", toAreas = id === "areas";
+  if (toSet || toAreas) id = "more"; if (!["go", "today", "more"].includes(id)) id = "go";
+  document.querySelectorAll("section").forEach(x => x.classList.toggle("on", x.id === id));
+  document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + id));
+  if (id === "today") today(); if (id === "more") money(); renderStat();
+  const box = toSet ? $("setBox") : toAreas ? $("areaBox") : null;
+  if (box) { box.open = true; setTimeout(() => box.scrollIntoView({ block: "start" }), 50); } else window.scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+
+function boot() {
+  if (!st()) { wizard(false); return; }
+  $("slML").textContent = distLabel();
+  setup(); show(); today(); money(); areasView(); calc(); route();
+}
+boot();
+
+/* Keep the screen on while the page is open */
+let wl = null;
+async function wake() { try { if (navigator.wakeLock && !wl && document.visibilityState === "visible") { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch (e) {} }
+addEventListener("pointerdown", wake, { passive: true }); document.addEventListener("visibilitychange", wake);
+
+/* Offline + home screen */
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+
+/* Prototype only: sync to a Claude account when running as a claude.ai artifact. Remove once real accounts exist. */
+(async () => { try {
+  if (!window.claude) return; const db = await claude.use("db"), u = await claude.use("user"); if (!db || !u) return;
+  ref = db.collection("data/users/" + (await u.id())).doc("state"); const snap = await ref.get(); const v = snap && typeof snap.data === "function" ? snap.data() : snap;
+  if (v && v.set && (v.updated || 0) > (S.updated || 0)) { S = T.migrate(v); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} refreshAll(); }
+  else if (S.updated) save();
+} catch (e) {} })();
+})();

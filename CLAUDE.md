@@ -1,0 +1,78 @@
+# TakeIt (working name, formerly "Dash Copilot")
+
+A phone-first tool for food-delivery drivers (DoorDash, Uber Eats, Grubhub, etc.).
+The driver types an offer's **pay** and **distance**, and the app says **TAKE IT / MAYBE / PASS**,
+counting the empty drive back to a busy area, the cost of the vehicle, and the driver's $/hour target.
+
+Owner: a US food-delivery driver (DoorDash/Uber Eats) who uses the app on real shifts.
+This repo is public: keep personal details (name, home area, vehicle, email) out of code, comments and docs.
+Goal: make it work for drivers anywhere and eventually sell it.
+
+## Project layout (no build step, no dependencies)
+- `index.html` – markup only. Loads `css/app.css`, `js/core.js`, `js/app.js` as classic scripts
+  (not ES modules) so the app still opens straight from `file://`.
+- `js/core.js` – **all math and data logic**, no DOM. Exposes global `TK` in the browser and
+  `module.exports` under Node. Put anything testable here.
+- `js/app.js` – UI: rendering, keypad, tabs, setup wizard, areas editor, settings, backup.
+- `css/app.css` – styles (design notes at the top).
+- `manifest.webmanifest`, `sw.js`, `icons/` – PWA. **Bump `VERSION` in `sw.js` on every release**
+  or installed phones keep the old cached files (cache is stale-while-revalidate).
+- `tests/core.test.js` – unit tests for `core.js`. Run by opening `tests/index.html` through a local
+  server, or `node tests/run-node.js` if Node is installed (it was not on the owner's PC at setup).
+- `.claude/launch.json` – `python -m http.server 5173` for local preview (service workers need http, not file://).
+
+## Data
+- Stored in `localStorage` key `takeit` (`ver: 2`). On first load the app also reads the old prototype key
+  `dashcopilot` and migrates it (`TK.migrate`): US, miles, SUV preset with the owner's numbers, the Reading
+  starter areas, and learning keys renamed from zone indexes (`"3"`) to area ids (`"r3"`). The old key is left untouched.
+- `S.set` is `null` until first-run setup finishes. Shape: `{ver,set,shifts,active,learn,areas,updated}`.
+- Shifts saved since v2 also hold `st`/`en` (start/end ms), `n` (offers taken), `ps` (passes), `off` ([[time, pay]]) for Insights.
+- The `window.claude` block at the bottom of `app.js` only syncs when running as a claude.ai artifact.
+  Remove it once real accounts exist.
+
+## Product rules (decided with the owner — keep them)
+- **Simple and fast.** Minimal text, big targets, one screen per job, usable one-handed in a parked car.
+  The owner repeatedly asked for fewer taps and less text. Title Case for labels/buttons; units stay lowercase (mi, km, $/hr).
+- **Never automate the delivery apps.** No reading their screens, no auto-accept, no scraping — it breaks
+  DoorDash/Uber terms and gets drivers deactivated. Manual entry (or, later, the driver's own screenshot) only.
+- **Safety:** check offers only when stopped; spoken verdict option exists.
+- **Shift starts only when the driver taps Start Shift** (never automatically).
+- Three tabs: **Offer**, **Shift**, **Money**. Areas, Insights, Settings and Backup live in Money.
+- Neutral brand, no platform logos; app names are plain text the driver picks. Disclaimer is on setup and Money.
+
+## How the verdict works (`TK.analyze` → `TK.verdict` in core.js)
+All distances are in the user's unit (mi or km); money in the user's currency.
+1. Driver enters pay and offer distance on a custom keypad (pay auto-jumps to distance after cents).
+2. Drop-off distance from the hot zone is guessed as `offer − pick` (pick = distance to restaurant, 1.5 mi / 2.5 km),
+   unless the driver picks one of **My Areas**.
+3. Area type by band — mi: ≤3 **busy**, 3–8 **slow**, >8 **dead**; km: ≤5 / 5–13 / >13. Auto mode treats ≤1 mi / ≤1.5 km as hot.
+   Empty distance: busy +1 mi (+2 km), slow +half the way back, dead +all of it.
+   Off-peak (before 10:30, 2–4:30 pm, after 10 pm) shifts one step slower.
+4. Real $/unit = pay ÷ (offer + empty). Minutes = offer×pace + 6 + empty×pace×(1.7/2.2) + expected wait.
+   `pace` is min per unit from the vehicle (car 2.2 min/mi, scooter 2.6, bike 4.5) — with 2.2 this is exactly the prototype formula.
+5. TAKE IT if real $/unit ≥ `good` and $/hr ≥ `hr`. PASS if pay < `minPay` or real $/unit < `bad`
+   (unless $/hr ≥ 1.2×target → MAYBE). Owner's rule: **$2 per real mile**, $25/hr target.
+6. **Learning:** each "Took" stores time + area key; the gap until the next "Took" (minus delivery time)
+   becomes the observed wait for that area/band. After 3 samples, real averages replace defaults.
+7. Vehicle cost per unit (`TK.costPerUnit`) = fuel or power cost + upkeep, shown as "You Keep".
+   Efficiency type follows unit + fuel: MPG (US gal), MPG (UK, price per litre), L/100 km, mi/kWh, kWh/100 km, or none (bike).
+
+## Universal setup (roadmap step 1 — done)
+- First run: Country → Vehicle → two Apps → Goals (4 short screens, most are one tap). "Run Setup Again" in Settings.
+- Country sets currency, mi/km, starting thresholds, fuel price, tax %, mileage rate (`TK.COUNTRIES`).
+  These are **rough starter numbers**; mileage rates for US (72.5¢/mi 2026), UK (45p/mi), Canada (~72¢/km), Australia (~88¢/km)
+  are approximate, others are 0 so the user enters their own. Have them checked before charging money.
+- Settings: Distance (switching converts every stored distance, area and shift — `TK.convertUnits`), Currency, Vehicle preset, and all numbers.
+- My Areas: user hot zones/towns (name, distance back, type). Reading, PA is a one-tap starter pack.
+- Insights (after 3 shifts): best weekday and time of day by $/hr, pass rate.
+- Backup: copy JSON to clipboard; paste to restore (tap twice to confirm).
+
+## Roadmap (agreed direction)
+1. ~~Universal version~~ (done).
+2. **Real web app (PWA):** manifest, icons, service worker and unit tests are in place. Hosted on GitHub Pages from
+   the `main` branch (repo root). To release: bump `VERSION` in `sw.js`, commit, `git push`. Pages redeploys in ~1 min.
+   Later: a custom domain (add a `CNAME` file + DNS). Consider Vite + TypeScript only if the code outgrows plain files.
+3. **Accounts + payments:** simple auth and cloud sync (e.g. Supabase/Firebase), Stripe subscription.
+4. **Native app (later):** React Native/Expo for GPS (real distance to hot zones, automatic mileage log), rush-hour
+   notifications. Still no reading of other apps.
+5. Have the tax/mileage wording reviewed before charging money; it is estimates, not tax advice.

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TakeIt</title>
+<meta name="description" content="Know in two seconds whether a delivery offer is worth it.">
+<meta name="theme-color" content="#0d6b43">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="TakeIt">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<main>
+
+<section id="go">
+<a class="status" id="stat" href="#today" hidden></a>
+<div class="sign" id="sign"><b id="vw">READY</b><div class="hr" id="vh"></div><p id="vy"></p></div>
+<div class="slots"><button class="slot on" id="slP"><span>Pay</span><b id="vP">–</b></button><button class="slot" id="slM"><span id="slML">Miles</span><b id="vM">–</b></button></div>
+<div class="chips" id="chips"></div>
+<div class="pad" id="pad"></div>
+<div class="three" id="onB"><button id="tA1">Took</button><button id="tA2">Took</button><button id="pass" class="ghost">Pass</button></div>
+<div class="two" id="offB"><button id="startB">Start Shift</button><button class="ghost" id="clrB">Clear</button></div>
+<p class="msg" id="msg"></p>
+<div class="sheet" id="sheet" hidden><div class="sheetIn"><h2 style="margin-top:4px">Drop-Off</h2><div id="zList"></div>
+<button class="ghost" id="homeBtn" style="margin-top:10px">Heading Home (No Drive Back)</button>
+<a class="editlink" href="#areas" id="editAreas">Edit My Areas</a></div></div>
+</section>
+
+<section id="today">
+<div id="todayBody"></div>
+</section>
+
+<section id="more">
+<h2 id="yr">This Year</h2>
+<div class="kp" id="kp"></div>
+<details class="card"><summary>Past Shifts</summary><div id="list"></div>
+<div class="grid" style="margin-top:8px"><label>Date<input type="date" id="pD"></label><label>Hours<input id="pH" inputmode="decimal"></label><label>Earned<input id="pE" inputmode="decimal"></label><label id="pML">Miles<input id="pM" inputmode="decimal"></label></div>
+<button class="ghost" id="pAdd" style="margin-top:8px">Add a Past Shift</button>
+<button class="ghost" id="csv" style="margin-top:8px">Copy All for Taxes</button><p class="mute" id="csvMsg"></p></details>
+<details class="card"><summary>Insights</summary><div id="ins"></div></details>
+<details class="card"><summary>Best Times &amp; Spots</summary>
+<div class="li"><span>Lunch</span><b>10:45 AM – 1:30 PM</b></div><div class="li"><span>Dinner (Best)</span><b>4:45 – 8:30 PM</b></div><div class="li"><span>Fri–Sat Late</span><b>9 – 11 PM</b></div><div class="li"><span>Rain or Snow</span><b>Go Online</b></div>
+<p class="mute" id="hotList"></p></details>
+<details class="card" id="areaBox"><summary>My Areas</summary><div id="areas"></div>
+<button class="ghost" id="aAdd" style="margin-top:8px">Add an Area</button>
+<button class="ghost" id="aPack" style="margin-top:8px">Load Starter Pack: Reading, PA</button></details>
+<details class="card"><summary>How It Decides</summary><div id="how"></div></details>
+<details class="card" id="setBox"><summary>Settings</summary><div id="set"></div>
+<button class="ghost" id="spk" style="margin-top:12px"></button>
+<div class="two" style="margin-top:8px"><button class="ghost" id="rsLearn">Reset Learning</button><button class="ghost" id="reSetup">Run Setup Again</button></div></details>
+<details class="card"><summary>Backup</summary>
+<p class="mute">Copy your backup and keep it in a note or email. Paste it here to restore.</p>
+<button class="ghost" id="bCopy">Copy Backup</button>
+<textarea id="bText" placeholder="Paste a backup here" spellcheck="false"></textarea>
+<button class="ghost" id="bLoad" style="margin-top:8px">Restore From Backup</button><p class="mute" id="bMsg"></p></details>
+<p class="mute">Check offers only when stopped · Estimates only, not tax advice<br>Not affiliated with DoorDash, Uber, Grubhub, Instacart or any delivery platform</p>
+</section>
+</main>
+<nav class="tabs"><a href="#go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Offer</a><a href="#today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>Shift</a><a href="#more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="13" rx="3"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5v6M18 9.5v6"/></svg>Money</a></nav>
+
+<div class="setup" id="setup" hidden><div class="setupIn" id="setupIn"></div></div>
+
+<script src="js/core.js"></script>
+<script src="js/app.js"></script>
+</body></html>
