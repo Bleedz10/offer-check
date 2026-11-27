@@ -108,8 +108,8 @@ function took(app) {
   const p = n(F.p);
   if (!p || !n(F.mi) || !S.active) { $("msg").textContent = !S.active ? "Start Your Shift First" : !p ? "Enter Pay First" : `Enter ${distLabel()} First`; if (S.active && p) setSlot("mi"); return; }
   const t = Date.now(), A = now(), offers = S.active.offers;
-  T.learnFrom(S.learn, offers[offers.length - 1], t);
-  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st(), A.empty) });
+  const prev = offers[offers.length - 1], learnt = T.learnFrom(S.learn, prev, t);
+  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st(), A.empty), ...(learnt ? { lk: prev.k } : {}) });
   save(); clear(); $("msg").textContent = `+${m(p)} Logged`; renderStat();
 }
 function passOffer() { if (S.active) { S.active.passes = (S.active.passes || 0) + 1; save(); } clear(); $("msg").textContent = ""; };
@@ -143,22 +143,34 @@ function today() {
     <div class="kp" style="margin-top:10px"><div style="grid-column:auto;background:var(--card);border:1px solid var(--line);color:var(--ink)"><span style="color:var(--mute)">Daily Goal</span><b style="font-size:30px">${m0(s.goal)}</b></div><div><span>Target</span><b>${m0(s.hr)}/hr</b></div></div><a class="editlink" href="#settings">Edit Goals &amp; Settings</a>`;
     $("st").onclick = () => { startShift(); today(); }; return;
   }
+  const lastO = a.offers[a.offers.length - 1], lastMs = lastO ? lastO.t + (lastO.dm || 0) * 6e4 : a.start, lastAt = new Date(lastMs);
+  const stale = Date.now() - lastMs > 4 * 36e5; // nothing logged for 4+ hours
   const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((x, o) => x + o.p, 0), d = a.offers.reduce((x, o) => x + o.mi, 0), pct = s.goal > 0 ? Math.min(100, t / s.goal * 100) : 100;
   b.innerHTML = `<div class="hero live"><div class="sub">On Shift · ${T.rush(new Date())[0]}</div><div class="timer">${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, "0")}</div>
   <div class="row3"><div><span>Earned</span><b>${m0(t)}</b></div><div><span>Per Hour</span><b>${h > .1 ? m0(t / h) : "–"}</b></div><div><span>Offers</span><b>${a.offers.length}</b></div></div>
   <div class="goal"><div class="gl"><a href="#settings" style="color:inherit">Goal ${m0(s.goal)} ✎</a><b>${t >= s.goal ? "Goal Reached!" : m0(s.goal - t) + " to Go"}</b></div><div class="bar"><i style="width:${pct}%"></i></div><small>${t < s.goal && h > .25 && t > 0 ? "About " + ((s.goal - t) / (t / h)).toFixed(1) + " more hours at this pace" : "&nbsp;"}</small></div></div>
+  ${stale ? `<div class="card stale"><b>Forgot to End Your Shift?</b><p class="mute">Last order ${lastAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${lastAt.toDateString() !== new Date().toDateString() ? " " + lastAt.toLocaleDateString([], { weekday: "short" }) : ""}. End it there so your hours stay right.</p><button id="endLast">End at Last Order</button></div>` : ""}
   <button id="end" class="endbtn">End Shift</button>
   <div class="two" style="margin-top:8px"><button class="ghost" id="undo" ${a.offers.length ? "" : "disabled style='opacity:.4'"}>Undo Last</button><button class="ghost" id="editT">Edit Totals</button></div>
   <div class="card" id="edit" hidden style="margin-top:8px;padding:14px"><div class="grid"><label>Total Earned<input id="eE" inputmode="decimal" value="${t.toFixed(2)}"></label><label>Total ${distLabel()}<input id="eM" inputmode="decimal" value="${d.toFixed(1)}"></label></div></div>`;
   $("editT").onclick = () => { $("edit").hidden = !$("edit").hidden; };
   $("end").onclick = e => {
     if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Tap Again to End Shift"; return; }
-    const en = Date.now(), hrs = (en - a.start) / 36e5;
+    endShift(Date.now());
+  };
+  if (stale) $("endLast").onclick = () => endShift(Math.max(a.start, lastMs));
+  function endShift(en) {
+    const hrs = (en - a.start) / 36e5;
     S.shifts.unshift({ d: T.ymd(new Date(a.start)), hrs: Math.round(hrs * 100) / 100, e: n($("eE").value), mi: n($("eM").value),
       st: a.start, en, n: a.offers.length, ps: a.passes || 0, off: a.offers.map(o => [o.t, o.p, o.app || "", T.r1(o.mi || 0)]) });
     S.active = null; save(); today(); location.hash = "more";
+  }
+  $("undo").onclick = () => {
+    if (!a.offers.length) return;
+    const o = a.offers.pop(), L = o.lk && S.learn[o.lk];
+    if (L && L.length) { L.pop(); if (!L.length) delete S.learn[o.lk]; }   // forget the wait this tap taught
+    save(); today(); renderStat();
   };
-  $("undo").onclick = () => { if (a.offers.length) { a.offers.pop(); save(); today(); renderStat(); } };
 }
 /* Redraw the live shift every 30 s and when the app comes back to the screen — but never while the driver is
    editing totals or has tapped End once (a redraw would undo that). */
@@ -292,7 +304,7 @@ function setup() {
 function refreshAll() { $("slML").textContent = distLabel(); setup(); show(); calc(); money(); areasView(); renderStat(); if (location.hash === "#today") today(); }
 $("set").addEventListener("change", e => {
   const k = e.target.dataset.s; if (!k) return; const v = e.target.value;
-  if (k === "unit") S = T.convertUnits(S, v);
+  if (k === "unit") { S = T.convertUnits(S, v); clear(); }
   else if (k === "cur") S.set = { ...st(), cur: v };
   else if (k === "vehicle") S.set = T.applyVehicle(st(), v);
   save(); refreshAll();

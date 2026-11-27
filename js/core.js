@@ -249,21 +249,45 @@ const newId = () => "a" + Date.now().toString(36) + Math.random().toString(36).s
 
 /* ---------- State, migration, units ---------- */
 function freshState() { return { ver: STATE_VER, set: null, shifts: [], active: null, learn: {}, areas: [], updated: 0 }; }
+const pos = v => { v = +v; return isFinite(v) && v > 0 ? v : 0; };
 const normShift = x => {
-  const o = { d: String(x.d || ""), hrs: +x.hrs || 0, e: x.e != null ? +x.e : (+x.dd || 0) + (+x.ue || 0) + (+x.ot || 0), mi: +x.mi || 0 };
+  const o = { d: String(x.d || ""), hrs: pos(x.hrs), e: pos(x.e != null ? x.e : (+x.dd || 0) + (+x.ue || 0) + (+x.ot || 0)), mi: pos(x.mi) };
   if (x.st) o.st = +x.st; if (x.en) o.en = +x.en; if (x.n != null) o.n = +x.n; if (x.ps != null) o.ps = +x.ps;
   if (Array.isArray(x.off)) o.off = x.off.filter(a => Array.isArray(a)).map(a => a.length > 2 ? [+a[0] || 0, +a[1] || 0, String(a[2] || ""), +a[3] || 0] : [+a[0] || 0, +a[1] || 0]);
   return o;
 };
 
+/* Replace any non-number / negative setting with the default, and unknown choices with known ones. */
+function cleanSet(o) {
+  const country = COUNTRIES[o.country] ? o.country : "US", vehicle = VEHICLES[o.vehicle] ? o.vehicle : "car";
+  const d = defaultsFor(country, vehicle), s = { ...o, country, vehicle };
+  s.unit = UNITS[o.unit] ? o.unit : d.unit;
+  s.fuel = ["gas", "ev", "none"].includes(o.fuel) ? o.fuel : d.fuel;
+  let known = CURRENCIES; try { if (Intl.supportedValuesOf) known = Intl.supportedValuesOf("currency"); } catch (e) {}
+  if (!known.includes(o.cur)) s.cur = d.cur;
+  for (const k in d) if (typeof d[k] === "number") { const v = +o[k]; s[k] = isFinite(v) && v >= 0 ? v : d[k]; }
+  ["goal", "hr", "good", "pace"].forEach(k => { if (!(s[k] > 0)) s[k] = d[k] || 1; });
+  if (s.tax > 100) s.tax = 100;
+  return s;
+}
+
 /* Accepts anything previously saved (current format, the old "Dash Copilot" prototype, or null). */
 function migrate(raw) {
   if (!raw || typeof raw !== "object") return freshState();
   const S = { ...freshState(), ...raw };
-  S.shifts = (Array.isArray(raw.shifts) ? raw.shifts : []).map(normShift);
-  S.learn = raw.learn && typeof raw.learn === "object" ? { ...raw.learn } : {};
-  S.areas = Array.isArray(raw.areas) ? raw.areas.filter(a => a && a.id).map(a => ({ id: String(a.id), name: String(a.name || ""), back: num(a.back), kind: ["hot", "busy", "some", "dead"].includes(a.kind) ? a.kind : "busy" })) : [];
-  if (S.active && !Array.isArray(S.active.offers)) S.active.offers = [];
+  // Everything below is defensive: saved data or a pasted backup may be damaged or hand-edited.
+  S.shifts = (Array.isArray(raw.shifts) ? raw.shifts : []).filter(x => x && typeof x === "object").map(normShift);
+  S.learn = {};
+  if (raw.learn && typeof raw.learn === "object") for (const k in raw.learn) {
+    const a = Array.isArray(raw.learn[k]) ? raw.learn[k].map(Number).filter(x => isFinite(x) && x >= 0) : [];
+    if (a.length) S.learn[k] = a.slice(-10);
+  }
+  S.areas = Array.isArray(raw.areas) ? raw.areas.filter(a => a && a.id).map(a => ({ id: String(a.id), name: String(a.name || "Area").slice(0, 40), back: pos(a.back), kind: ["hot", "busy", "some", "dead"].includes(a.kind) ? a.kind : "busy" })) : [];
+  if (S.active && (typeof S.active !== "object" || !isFinite(+S.active.start) || +S.active.start <= 0)) S.active = null;
+  if (S.active) {
+    S.active = { ...S.active, start: +S.active.start, passes: pos(S.active.passes),
+      offers: (Array.isArray(S.active.offers) ? S.active.offers : []).filter(o => o && typeof o === "object").map(o => ({ ...o, p: pos(o.p != null ? o.p : o.pay), mi: pos(o.mi) })) };
+  }
 
   if (!raw.ver && raw.set) {
     // Old prototype: US, miles, gas SUV, hard-coded Reading, PA zones.
@@ -289,6 +313,7 @@ function migrate(raw) {
     if (!Array.isArray(o.apps)) o.apps = [o.app1, o.app2].filter(Boolean); // v2 had exactly two app names
     S.set = { ...d, ...o };
   }
+  if (S.set) S.set = cleanSet(S.set);
   if (S.set) {
     // v3: "Pass Under" used to equal "Take It At" (a hard $2/mi cut-off). Give it a sensible floor so
     // e.g. a $1.75/mi offer is a MAYBE or TAKE IT (depending on $/hr) instead of a PASS.
@@ -373,6 +398,6 @@ function symbol(cur) {
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
   baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, freshState, migrate,
-  convertUnits, exportState, importState, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear };
+  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);

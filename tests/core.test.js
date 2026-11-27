@@ -189,5 +189,20 @@ test("Trip time for learning includes the empty drive back", () => {
 });
 test("Dates are built as YYYY-MM-DD", () => { eq(T.ymd(new Date(2026, 0, 5, 23, 59)), "2026-01-05"); });
 
+test("Damaged or hand-edited backups load safely", () => {
+  const S = T.importState(JSON.stringify({ ver: 3, set: { ...T.defaultsFor("US", "car"), good: "abc", hr: "", eff: null, pace: "x", tax: 500, unit: "furlong", cur: "XYZ", country: "ZZ" },
+    shifts: [null, "str", { d: "2026-11-01", hrs: "2", e: "x", mi: -5 }], learn: { b0: "abc", b1: { x: 1 }, b2: [1, "2", null, -4, 5] },
+    areas: [{ id: "z", name: null, back: "-5", kind: "lol" }, { name: "noid" }], active: { offers: "x" } }));
+  eq(S.set.good, 2); eq(S.set.hr, 25); eq(S.set.unit, "mi"); eq(S.set.cur, "USD"); eq(S.set.country, "US"); eq(S.set.tax, 100); near(S.set.pace, 2.2);
+  eq(S.shifts.length, 1); eq(S.shifts[0].e, 0); eq(S.shifts[0].mi, 0); eq(S.shifts[0].hrs, 2);
+  eq(Object.keys(S.learn), ["b2"]); eq(S.learn.b2, [1, 2, 0, 5]);
+  eq(S.areas, [{ id: "z", name: "Area", back: 0, kind: "busy" }]); eq(S.active, null);
+  const A = T.analyze({ p: 10, d: 4, area: null, home: false, s: S.set, learn: S.learn, op: false }); eq(A.w, "TAKE IT");
+});
+test("Active shift offers are cleaned, shift without a start is dropped", () => {
+  const S = T.migrate({ ver: 3, set: T.defaultsFor("US", "car"), shifts: [], active: { start: 1000, offers: [null, { p: "9", mi: "3", t: 5 }] } });
+  eq(S.active.offers.length, 1); eq(S.active.offers[0].p, 9); eq(S.active.offers[0].mi, 3);
+});
+
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);

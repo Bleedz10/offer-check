@@ -14,7 +14,9 @@ Goal: make it work for drivers anywhere and eventually sell it.
 - `js/core.js` – **all math and data logic**, no DOM. Exposes global `TK` in the browser and
   `module.exports` under Node. Put anything testable here.
 - `js/app.js` – UI: rendering, keypad, tabs, setup wizard, areas editor, settings, backup.
-- `css/app.css` – styles (design notes at the top).
+- `css/app.css` – styles. Look: native iPhone utility — system font (SF), flat iOS system colors, grouped lists
+  (Money rows, Drop-Off sheet, setup pickers), no gradients/glows/pill chips, no web fonts. All inputs ≥16px (iOS zooms
+  into smaller ones and the zoom can stick in a home-screen app). Short-screen (≤720px tall) rules keep Offer on one screen.
 - `manifest.webmanifest`, `sw.js`, `icons/` – PWA. The service worker is **network-first** for app files (3 s timeout,
   then the saved copy) so updates show on the next open; when a new worker takes over, `app.js` reloads the page once
   (not while an offer is half-typed). Bump `VERSION` in `sw.js` on every release so the old offline copy is cleared.
@@ -29,6 +31,10 @@ Goal: make it work for drivers anywhere and eventually sell it.
 - `S.set` is `null` until first-run setup finishes. Shape: `{ver,set,shifts,active,learn,areas,updated}`.
 - Shifts saved since v2 also hold `st`/`en` (start/end ms), `n` (offers taken), `ps` (passes), `off` for Insights:
   `[time, pay]` (v2) or `[time, pay, app, distance]` (v3+).
+- `TK.migrate` + `TK.cleanSet` sanitize everything loaded (damaged localStorage or a hand-edited backup must never crash
+  the app): bad numbers fall back to defaults, junk shifts/learning/areas are dropped, an active shift without a start is removed.
+- Offers remember `lk` (the learning key their tap added a wait sample to) so Undo can remove that sample.
+- A shift with nothing logged for 4+ hours shows "End at Last Order" (ends at last offer + its trip time).
 - `set.apps` is a list of 1–4 app names (`TK.cleanApps`); v2's `app1`/`app2` are migrated into it.
 - The `window.claude` block at the bottom of `app.js` only syncs when running as a claude.ai artifact.
   Remove it once real accounts exist.
