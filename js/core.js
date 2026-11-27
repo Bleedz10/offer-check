@@ -34,6 +34,18 @@ const COUNTRIES = {
 const CURRENCIES = ["USD", "CAD", "GBP", "EUR", "AUD", "NZD", "MXN", "BRL", "INR", "ZAR", "SGD", "PHP", "JPY", "CHF", "SEK", "NOK", "DKK", "PLN"];
 
 const APPS = ["DoorDash", "Uber Eats", "Grubhub", "Instacart", "Deliveroo", "Just Eat", "SkipTheDishes", "Menulog", "Wolt", "Rappi", "DiDi Food", "Amazon Flex", "Shipt", "Spark Driver", "Other"];
+// Apps worth offering in the Today's Apps picker, by country (others see the full list).
+const APPS_BY_COUNTRY = {
+  US: ["DoorDash", "Uber Eats", "Grubhub", "Instacart", "Shipt", "Spark Driver", "Amazon Flex"],
+  CA: ["DoorDash", "Uber Eats", "SkipTheDishes", "Instacart", "Amazon Flex"],
+  UK: ["Uber Eats", "Deliveroo", "Just Eat", "Amazon Flex"],
+  AU: ["Uber Eats", "DoorDash", "Menulog", "Amazon Flex"],
+  NZ: ["Uber Eats", "DoorDash"],
+  IE: ["Deliveroo", "Just Eat", "Uber Eats"],
+  EU: ["Uber Eats", "Wolt", "Deliveroo", "Just Eat"],
+  MX: ["DiDi Food", "Rappi", "Uber Eats"]
+};
+function appsFor(country) { return APPS_BY_COUNTRY[country] || APPS.filter(a => a !== "Other"); }
 // Apps where the driver shops the order first; their offers take extra minutes (set.shop).
 const SHOP_APPS = ["instacart", "shipt", "spark driver", "spark", "walmart spark"];
 const isShop = name => SHOP_APPS.includes(String(name || "").trim().toLowerCase());
@@ -499,6 +511,6 @@ function symbol(cur) {
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
   baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, kmBetween, areasFromMap, mergeAreas, freshState, migrate,
-  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear, taxYear, nextTaxDue, shiftEarn, shiftDist, isShop, SHOP_APPS, shopMode, cleanKnown };
+  convertUnits, exportState, importState, cleanSet, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear, taxYear, nextTaxDue, shiftEarn, shiftDist, isShop, SHOP_APPS, shopMode, cleanKnown, appsFor, APPS_BY_COUNTRY };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);

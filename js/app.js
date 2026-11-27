@@ -145,7 +145,7 @@ $("onB").addEventListener("click", e => {
 /* ---------- Today's Apps ---------- */
 function appsText() { return st().apps.join(" · "); }
 function appsRender(msg) {
-  const s = st(), all = [...new Set(s.apps.concat(s.known || [], T.APPS.filter(a => a !== "Other")))];
+  const s = st(), all = [...new Set(s.apps.concat(s.known || [], T.appsFor(s.country)))];
   $("apList").innerHTML = `<div class="pick">${all.map(a => `<button data-ap="${esc(a)}" class="${s.apps.includes(a) ? "on" : ""}">${esc(a)}${T.isShop(a) ? `<small>Shopping · +${Math.round(s.shop)} min per order</small>` : ""}</button>`).join("")}</div>
     <div class="cityRow" style="margin-top:12px"><input id="apNew" placeholder="Other app" maxlength="14" autocomplete="off" enterkeyhint="done"><button class="ghost" id="apAdd">Add</button></div>
     <p class="mute" id="apMsg" style="margin:10px 0 0;text-align:left">${msg || `Pick up to ${T.MAX_APPS}. Each gets its own Accepted button.`}</p>`;

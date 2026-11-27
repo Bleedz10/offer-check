@@ -289,5 +289,9 @@ test("Shopping time setting and known apps are cleaned", () => {
   eq(old.set.shop, 20, "older saves get the default"); eq(old.set.known, []);
 });
 
+test("Today's Apps list fits the country", () => {
+  eq(T.appsFor("US").includes("Menulog"), false); eq(T.appsFor("US").includes("Instacart"), true);
+  eq(T.appsFor("UK").includes("Deliveroo"), true); eq(T.appsFor("XM").includes("Other"), false); eq(T.appsFor("XM").length > 8, true);
+});
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);

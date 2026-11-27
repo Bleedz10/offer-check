@@ -193,3 +193,9 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 button.appsL{background:none;width:100%;min-height:30px;color:var(--accent);font:600 15px var(--font);padding:2px 0;border-radius:0}
 button.editlink{background:none;width:100%;border-radius:0;padding:0}
 button.chip.off{color:var(--mute)}
+/* Sheets: in Dark Mode a raised gray (like iOS) so the edge shows against the dimmed page; always leave room at the top. */
+.sheetIn{background:light-dark(#f2f2f7,#1c1c1e);max-height:calc(100% - env(safe-area-inset-top) - 40px);box-sizing:border-box}
+.sheetIn .zb,.sheetIn .pick{background:light-dark(#fff,#2c2c2e)}
+.sheetIn .zb button:active,.sheetIn .pick button:active{background:light-dark(#e5e5ea,#3a3a3c)}
+.sheetIn input,.sheetIn .ghost{background:light-dark(#e5e5ea,#3a3a3c)}
+.sheetIn .sheetTop button{background:none}
