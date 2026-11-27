@@ -58,7 +58,7 @@ test("Country + vehicle defaults (Canada, car → km, L/100 km)", () => {
 test("Every country × vehicle gives usable settings", () => {
   for (const c in T.COUNTRIES) for (const v in T.VEHICLES) {
     const s = T.defaultsFor(c, v), cost = T.costPerUnit(s);
-    if (!(cost > 0 && isFinite(cost) && s.pace > 0 && s.good > 0 && s.app1 && s.app2)) throw new Error(`${c}/${v} bad: ${JSON.stringify(s)}`);
+    if (!(cost > 0 && isFinite(cost) && s.pace > 0 && s.good > 0 && s.bad < s.good && s.apps.length >= 1)) throw new Error(`${c}/${v} bad: ${JSON.stringify(s)}`);
   }
 });
 test("km bands scale (busy ≤5, slow ≤13)", () => { eq(T.band(4, "km"), 0); eq(T.band(6, "km"), 1); eq(T.band(14, "km"), 2); eq(T.band(4, "mi"), 1); });
@@ -84,7 +84,7 @@ test("Migrates the owner's prototype data", () => {
     shifts: [{ d: "2026-05-01", hrs: 3, dd: 40, ue: 20, mi: 30 }], learn: { "3": [5, 6, 7], b1: [20, 20, 20] },
     active: { start: 1, offers: [{ p: 9, mi: 4, z: 3, k: "3", t: 1 }, { pay: 8, mi: 2, z: -1, k: "b0", t: 2 }] } };
   const S = T.migrate(raw);
-  eq(S.ver, 2); eq(S.set.unit, "mi"); eq(S.set.cur, "USD"); eq(S.set.eff, 17); eq(S.set.gas, 3.5); eq(S.set.bad, 1.8); eq(S.set.speak, 1); eq(S.set.app2, "Uber");
+  eq(S.ver, 3); eq(S.set.unit, "mi"); eq(S.set.cur, "USD"); eq(S.set.eff, 17); eq(S.set.gas, 3.5); eq(S.set.bad, 1.8); eq(S.set.speak, 1); eq(S.set.apps, ["DoorDash", "Uber"]); eq(S.set.app1, undefined);
   eq(S.areas.length, 23); eq(S.areas[3].name, "Reading city"); eq(S.areas[3].id, "r3");
   eq(S.learn.r3, [5, 6, 7]); eq(S.learn["3"], undefined); eq(S.learn.b1, [20, 20, 20]);
   eq(S.shifts[0].e, 60); eq(S.active.offers[0].z, "r3"); eq(S.active.offers[0].k, "r3"); eq(S.active.offers[1].z, null); eq(S.active.offers[1].p, 8);
@@ -119,6 +119,41 @@ test("Money formatting uses the currency", () => {
   if (!/12\.50/.test(usd) || !usd.includes("$")) throw new Error(usd);
   if (!gbp.includes("£")) throw new Error(gbp);
   eq(T.symbol("EUR"), "€");
+});
+
+// ---- v3: fairer $/mi rule, 1–4 apps, per-app insights ----
+const US = { ...T.defaultsFor("US", "suv"), pace: 2.2 }; // good $2, pass under $1.50, $25/hr, $7 min
+const us = o => T.analyze({ area: null, home: true, s: US, learn: {}, op: false, ...o });
+test("Defaults: Pass Under is 62.5% of Take It At", () => { eq(US.good, 2); eq(US.bad, 1.25); eq(T.defaultsFor("CA", "car").bad, 0.78); });
+test("$1.75/mi with great $/hr (≥1.2× target) is TAKE IT", () => { const A = us({ p: 14, d: 8 }); near(A.real, 1.75); near(A.hr, 35.59); eq(A.w, "TAKE IT"); });
+test("$1.75/mi with OK $/hr is MAYBE (not PASS)", () => { const A = us({ p: 7, d: 4 }); near(A.real, 1.75); near(A.hr, 28.38); eq(A.w, "MAYBE"); });
+test("Under $1.25/real mi is still PASS", () => { const A = us({ p: 9, d: 8 }); near(A.real, 1.125); eq(A.w, "PASS"); });
+test("$7 for 4 mi in a busy area ($1.75/mi offer, $1.40/real mi) is MAYBE", () => {
+  const A = T.analyze({ p: 7, d: 4, area: null, home: false, s: US, learn: {}, op: false }); eq(A.empty, 1); near(A.real, 1.4); eq(A.w, "MAYBE");
+});
+test("$2/mi and target $/hr is TAKE IT", () => eq(us({ p: 10, d: 5 }).w, "TAKE IT"));
+test("Strict rule still possible (Pass Under = Take It At)", () => {
+  eq(T.analyze({ p: 14, d: 8, area: null, home: true, s: { ...US, bad: 2 }, learn: {}, op: false }).w, "MAYBE");
+});
+test("v2 data: strict $2/$2 rule relaxed to $1.25 floor, app1/app2 → apps", () => {
+  const S = T.migrate({ ver: 2, set: { ...T.defaultsFor("US", "car"), good: 2, bad: 2, apps: undefined, app1: "DoorDash", app2: "Grubhub" }, shifts: [], learn: {}, areas: [] });
+  eq(S.set.bad, 1.25); eq(S.set.apps, ["DoorDash", "Grubhub"]); eq(S.set.app1, undefined);
+  const K = T.migrate({ ver: 2, set: { ...T.defaultsFor("US", "car"), good: 2, bad: 1.8 }, shifts: [] }); eq(K.set.bad, 1.8);
+  const N = T.migrate({ ver: 3, set: { ...T.defaultsFor("US", "car"), good: 2, bad: 2 }, shifts: [] }); eq(N.set.bad, 2, "v3 strict choice is kept");
+});
+test("cleanApps: trims, dedupes, max 4, never empty", () => {
+  eq(T.cleanApps([" DoorDash ", "", "DoorDash", "Uber Eats", "Grubhub", "Instacart", "Shipt"]), ["DoorDash", "Uber Eats", "Grubhub", "Instacart"]);
+  eq(T.cleanApps(["", " "]), ["App 1"]);
+});
+test("Insights by app: orders, average pay, pay per distance", () => {
+  const sh = [1, 2, 3].map(i => ({ d: "2026-11-1" + i, hrs: 2, e: 40, mi: 20, off: [[1, 10, "DoorDash", 5], [2, 6, "Uber Eats", 4], [3, 8, "DoorDash", 3]] }));
+  const I = T.insights(sh), dd = I.apps.find(a => a.name === "DoorDash");
+  eq(I.apps[0].name, "DoorDash"); eq(dd.n, 6); near(dd.avg, 9); near(dd.perDist, 18 / 8); near(I.apps[1].perDist, 1.5);
+  eq(T.insights([{ d: "2026-11-11", hrs: 1, e: 5, mi: 1, off: [[1, 5]] }]).apps, []);
+});
+test("Unit switch converts per-offer distance in saved shifts", () => {
+  const S0 = { ...T.freshState(), set: T.defaultsFor("US", "car"), shifts: [{ d: "2026-01-01", hrs: 1, e: 10, mi: 10, off: [[1, 10, "DoorDash", 10], [2, 5]] }] };
+  const K = T.convertUnits(S0, "km"); near(K.shifts[0].off[0][3], 16.1, 0.01); eq(K.shifts[0].off[1], [2, 5]);
 });
 
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;

@@ -39,7 +39,13 @@ button.chip{min-height:36px;width:auto;font:600 13px Inter,sans-serif;background
 .pad button:active{background:var(--sign);color:#fff}
 .two,.three{display:grid;gap:8px}.two{grid-template-columns:1fr 1fr}.three{grid-template-columns:1fr 1fr .75fr}
 .two button,.three button{min-height:62px;font-size:16px;line-height:1.15}
-#tA2{background:light-dark(#1c2621,#2d3a33)}
+.acts{display:grid;gap:8px}.acts.n1{grid-template-columns:1fr 1fr}.acts.n2{grid-template-columns:1fr 1fr .75fr}.acts.n3{grid-template-columns:repeat(3,1fr)}.acts.n4{grid-template-columns:repeat(4,1fr)}
+.acts button{min-height:62px;font-size:16px;line-height:1.15;padding:4px 6px}
+.acts button small{display:block;font-size:11px;font-weight:600;opacity:.85;letter-spacing:.02em}
+.acts button b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acts.n3 button,.acts.n4 button{min-height:56px;font-size:14px}
+.acts.n3 #pass,.acts.n4 #pass{grid-column:1/-1;min-height:46px}
+.acts .alt{background:light-dark(#1c2621,#2d3a33)}
 .msg{text-align:center;color:var(--mute);font-size:14px;min-height:20px;margin:0}
 .sheet{position:fixed;inset:0;background:#000a;z-index:9;display:flex;align-items:flex-end;justify-content:center}
 .sheetIn{background:var(--bg);width:100%;max-width:520px;max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;padding:8px 14px 24px;animation:up .2s ease-out}
@@ -101,3 +107,5 @@ p.mute{color:var(--mute);font-size:13px;text-align:center}.card p.mute{text-alig
 select{width:100%;font:600 16px Inter,sans-serif;padding:8px 10px;margin-top:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:48px}
 textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:8px}
 .ins b small{font:600 13px Inter,sans-serif;color:var(--mute);margin-left:4px}
+.acts.n4 button b{white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.1}
+@media (max-height:720px){.pad{grid-auto-rows:minmax(40px,1fr)}.pad button{min-height:40px;font-size:26px}.sign b{font-size:48px}.slot{min-height:60px}.slot b{font-size:30px}.acts button{min-height:52px}.acts.n3 button,.acts.n4 button{min-height:48px}.acts.n3 #pass,.acts.n4 #pass{min-height:40px}.two button{min-height:52px}}

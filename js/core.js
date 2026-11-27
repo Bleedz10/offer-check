@@ -8,7 +8,7 @@ const KM = 1.609344;          // km per mile
 const GAL = 3.785411784;      // litres per US gallon
 const IMP_GAL = 4.54609;      // litres per imperial gallon
 const PACE_EMPTY = 1.7 / 2.2; // empty driving is quicker than delivering (no parking, no hand-off)
-const STATE_VER = 2;
+const STATE_VER = 3;
 
 const r1 = x => Math.round(x * 10) / 10;
 const r2 = x => Math.round(x * 100) / 100;
@@ -94,13 +94,25 @@ function defaultsFor(countryKey, vehicleKey) {
   const s = {
     country: COUNTRIES[countryKey] ? countryKey : "US", vehicle: VEHICLES[vehicleKey] ? vehicleKey : "car",
     cur: c.cur, unit: c.unit, uk: c.uk ? 1 : 0, fuel: v.fuel,
-    goal: c.goal, hr: c.hr, good: c.good, bad: c.good, minPay: c.minPay, pick: UNITS[c.unit].pick,
+    goal: c.goal, hr: c.hr, good: c.good, bad: floorFor(c.good), minPay: c.minPay, pick: UNITS[c.unit].pick,
     gas: v.fuel === "ev" ? c.elec : v.fuel === "none" ? 0 : c.gas, eff: 0,
     wear: r3(v.wear * c.fx / d), pace: r2(v.pace / d),
-    tax: c.tax, irs: c.rate, speak: 0, app1: c.apps[0], app2: c.apps[1]
+    tax: c.tax, irs: c.rate, speak: 0, apps: c.apps.slice()
   };
   s.eff = r1(effFromUS(v.eff, effType(s)));
   return s;
+}
+
+/* Default "Pass Under" = 62.5% of "Take It At" ($2.00 → $1.25 per REAL mile, i.e. drive back included).
+   A $7 / 4 mi offer looks like $1.75/mi in the delivery app but is $1.40/real mi in a busy area — that should
+   be a MAYBE, not a PASS. Between the two lines, $/hr decides. */
+function floorFor(good) { return r2(num(good) * 0.625); }
+
+const MAX_APPS = 4;
+function cleanApps(list) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach(a => { a = String(a || "").trim().slice(0, 14); if (a && !out.includes(a) && out.length < MAX_APPS) out.push(a); });
+  return out.length ? out : ["App 1"];
 }
 
 /* Apply only the vehicle part of a preset, keeping the user's goals/rules. */
@@ -183,13 +195,19 @@ function verdict(p, d, empty, wait, s) {
   const pace = num(s.pace) || 2.2;
   const real = p / (d + empty), keep = p - (d + empty) * costPerUnit(s);
   const mins = d * pace + 6 + empty * pace * PACE_EMPTY + wait, hr = p / (mins / 60);
+  /* Three zones by real $/unit:
+     ≥ good            → TAKE IT if $/hr meets the target, else MAYBE
+     between bad–good  → TAKE IT if $/hr ≥ 1.2× target (great hourly makes up for it), MAYBE if ≥ target, else MAYBE
+     < bad             → PASS, unless $/hr ≥ 1.2× target → MAYBE
+     Under minimum pay is always PASS. */
   let w, c;
+  const great = hr >= s.hr * 1.2;
   if (p < s.minPay) { w = "PASS"; c = "stop"; }
-  else if (real < Math.min(s.bad, s.good)) { if (hr >= s.hr * 1.2) { w = "MAYBE"; c = "may"; } else { w = "PASS"; c = "stop"; } }
+  else if (real < Math.min(s.bad, s.good)) { if (great) { w = "MAYBE"; c = "may"; } else { w = "PASS"; c = "stop"; } }
   else if (hr < s.hr) { w = "MAYBE"; c = "may"; }
-  else if (real >= s.good) { w = "TAKE IT"; c = "go"; }
+  else if (real >= s.good || great) { w = "TAKE IT"; c = "go"; }
   else { w = "MAYBE"; c = "may"; }
-  return { w, c, real, keep, mins, hr };
+  return { w, c, real, keep, mins, hr, great };
 }
 
 /* Everything the Offer screen needs from pay + distance + chosen drop-off. */
@@ -219,7 +237,7 @@ function freshState() { return { ver: STATE_VER, set: null, shifts: [], active: 
 const normShift = x => {
   const o = { d: String(x.d || ""), hrs: +x.hrs || 0, e: x.e != null ? +x.e : (+x.dd || 0) + (+x.ue || 0) + (+x.ot || 0), mi: +x.mi || 0 };
   if (x.st) o.st = +x.st; if (x.en) o.en = +x.en; if (x.n != null) o.n = +x.n; if (x.ps != null) o.ps = +x.ps;
-  if (Array.isArray(x.off)) o.off = x.off.filter(a => Array.isArray(a)).map(a => [+a[0] || 0, +a[1] || 0]);
+  if (Array.isArray(x.off)) o.off = x.off.filter(a => Array.isArray(a)).map(a => a.length > 2 ? [+a[0] || 0, +a[1] || 0, String(a[2] || ""), +a[3] || 0] : [+a[0] || 0, +a[1] || 0]);
   return o;
 };
 
@@ -240,7 +258,7 @@ function migrate(raw) {
       minPay: o.minPay != null ? num(o.minPay) : d.minPay, pick: o.pick != null ? num(o.pick) : 1.5,
       gas: o.gas != null ? num(o.gas) : d.gas, eff: num(o.mpg) || d.eff, wear: o.wear != null ? num(o.wear) : 0.12, pace: 2.2,
       tax: o.tax != null ? num(o.tax) : 25, irs: o.irs != null ? num(o.irs) : 0.725, speak: o.speak ? 1 : 0,
-      app1: o.app1 || "DoorDash", app2: o.app2 || "Uber" };
+      apps: [o.app1 || "DoorDash", o.app2 || "Uber"] };
     S.areas = starterAreas("reading_pa", "mi");
     // Learning keys were zone indexes ("3") -> now area ids ("r3"). Band keys ("b1") are unchanged.
     const L = {}; for (const k in S.learn) { if (/^\d+$/.test(k)) { if (o.r3) L["r" + k] = S.learn[k]; } else L[k] = S.learn[k]; }
@@ -252,8 +270,16 @@ function migrate(raw) {
       return y;
     });
   } else if (S.set) {
-    const d = defaultsFor(S.set.country, S.set.vehicle);
-    S.set = { ...d, ...S.set };
+    const d = defaultsFor(S.set.country, S.set.vehicle), o = { ...S.set };
+    if (!Array.isArray(o.apps)) o.apps = [o.app1, o.app2].filter(Boolean); // v2 had exactly two app names
+    S.set = { ...d, ...o };
+  }
+  if (S.set) {
+    // v3: "Pass Under" used to equal "Take It At" (a hard $2/mi cut-off). Give it a sensible floor so
+    // e.g. a $1.75/mi offer is a MAYBE or TAKE IT (depending on $/hr) instead of a PASS.
+    if ((raw.ver || 0) < 3 && num(S.set.bad) >= num(S.set.good)) S.set.bad = floorFor(S.set.good);
+    S.set.apps = cleanApps(S.set.apps);
+    delete S.set.app1; delete S.set.app2;
   }
   S.ver = STATE_VER;
   return S;
@@ -271,7 +297,7 @@ function convertUnits(S, to) {
   else if (t0 === "l100" && t1 === "mpg_us") ns.gas = r2(num(s.gas) * GAL);
   return { ...S, set: ns,
     areas: S.areas.map(a => ({ ...a, back: r1(a.back * f) })),
-    shifts: S.shifts.map(x => ({ ...x, mi: r1(x.mi * f) })),
+    shifts: S.shifts.map(x => ({ ...x, mi: r1(x.mi * f), ...(x.off ? { off: x.off.map(o => o.length > 2 ? [o[0], o[1], o[2], r1(o[3] * f)] : o) } : {}) })),
     active: S.active ? { ...S.active, offers: S.active.offers.map(o => ({ ...o, mi: r1(num(o.mi) * f) })) } : null };
 }
 
@@ -307,7 +333,13 @@ function insights(shifts) {
 
   const counted = L.filter(s => s.n != null);
   const took = counted.reduce((t, s) => t + s.n, 0), passed = counted.reduce((t, s) => t + (s.ps || 0), 0);
-  return { n: L.length, days, bestDay, times, bestTime, took, passed, passRate: took + passed ? passed / (took + passed) : null };
+  // By app: orders, average pay and pay per distance (offers logged since v3 carry app + distance).
+  // Not $/hr: when multi-apping the same hour earns from several apps, so hours can't be split fairly.
+  const ap = {};
+  L.forEach(s => (s.off || []).forEach(o => { if (!o[2]) return; const x = ap[o[2]] = ap[o[2]] || { n: 0, e: 0, d: 0 }; x.n++; x.e += o[1]; x.d += o[3] || 0; }));
+  const apps = Object.keys(ap).map(k => ({ name: k, n: ap[k].n, avg: ap[k].e / ap[k].n, perDist: ap[k].d ? ap[k].e / ap[k].d : 0, e: ap[k].e }))
+    .sort((a, b) => b.e - a.e);
+  return { n: L.length, days, bestDay, times, bestTime, took, passed, passRate: took + passed ? passed / (took + passed) : null, apps };
 }
 
 /* ---------- Formatting ---------- */
@@ -325,6 +357,6 @@ function symbol(cur) {
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
   baseKind, kindOf, emptyDist, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, freshState, migrate,
-  convertUnits, exportState, importState, insights, money, symbol, num, r1, r2 };
+  convertUnits, exportState, importState, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);

@@ -22,11 +22,13 @@ Goal: make it work for drivers anywhere and eventually sell it.
 - `.claude/launch.json` – `python -m http.server 5173` for local preview (service workers need http, not file://).
 
 ## Data
-- Stored in `localStorage` key `takeit` (`ver: 2`) — the old name is kept on purpose so saved data survives renames; backups are tagged `app: "takeit"` for the same reason. On first load the app also reads the old prototype key
+- Stored in `localStorage` key `takeit` (`ver: 3`) — the old name is kept on purpose so saved data survives renames; backups are tagged `app: "takeit"` for the same reason. On first load the app also reads the old prototype key
   `dashcopilot` and migrates it (`TK.migrate`): US, miles, SUV preset with the owner's numbers, the Reading
   starter areas, and learning keys renamed from zone indexes (`"3"`) to area ids (`"r3"`). The old key is left untouched.
 - `S.set` is `null` until first-run setup finishes. Shape: `{ver,set,shifts,active,learn,areas,updated}`.
-- Shifts saved since v2 also hold `st`/`en` (start/end ms), `n` (offers taken), `ps` (passes), `off` ([[time, pay]]) for Insights.
+- Shifts saved since v2 also hold `st`/`en` (start/end ms), `n` (offers taken), `ps` (passes), `off` for Insights:
+  `[time, pay]` (v2) or `[time, pay, app, distance]` (v3+).
+- `set.apps` is a list of 1–4 app names (`TK.cleanApps`); v2's `app1`/`app2` are migrated into it.
 - The `window.claude` block at the bottom of `app.js` only syncs when running as a claude.ai artifact.
   Remove it once real accounts exist.
 
@@ -50,21 +52,26 @@ All distances are in the user's unit (mi or km); money in the user's currency.
    Off-peak (before 10:30, 2–4:30 pm, after 10 pm) shifts one step slower.
 4. Real $/unit = pay ÷ (offer + empty). Minutes = offer×pace + 6 + empty×pace×(1.7/2.2) + expected wait.
    `pace` is min per unit from the vehicle (car 2.2 min/mi, scooter 2.6, bike 4.5) — with 2.2 this is exactly the prototype formula.
-5. TAKE IT if real $/unit ≥ `good` and $/hr ≥ `hr`. PASS if pay < `minPay` or real $/unit < `bad`
-   (unless $/hr ≥ 1.2×target → MAYBE). Owner's rule: **$2 per real mile**, $25/hr target.
-6. **Learning:** each "Took" stores time + area key; the gap until the next "Took" (minus delivery time)
+5. PASS if pay < `minPay`, or real $/unit < `bad` (unless $/hr ≥ 1.2×target → MAYBE).
+   TAKE IT if $/hr ≥ target and either real $/unit ≥ `good`, or real $/unit ≥ `bad` and $/hr ≥ 1.2×target. Otherwise MAYBE.
+   Defaults: `good` $2/real mi, `bad` = 62.5% of good ($1.25), $25/hr. The owner asked for this (2026-11): a strict
+   $2 cut-off made ordinary $1.75/mi offers PASS. The result line shows both real $/unit and the offer's own $/unit.
+   v2 data with `bad` = `good` is relaxed once to the 62.5% floor; setting them equal again in v3 keeps a strict rule.
+6. **Learning:** each "Accepted" tap stores time + area key; the gap until the next "Accepted" (minus delivery time)
    becomes the observed wait for that area/band. After 3 samples, real averages replace defaults.
 7. Vehicle cost per unit (`TK.costPerUnit`) = fuel or power cost + upkeep, shown as "You Keep".
    Efficiency type follows unit + fuel: MPG (US gal), MPG (UK, price per litre), L/100 km, mi/kWh, kWh/100 km, or none (bike).
 
 ## Universal setup (roadmap step 1 — done)
-- First run: Country → Vehicle → two Apps → Goals (4 short screens, most are one tap). "Run Setup Again" in Settings.
+- First run: Country → Vehicle → Apps (1–4) → Goals (4 short screens, most are one tap). "Run Setup Again" in Settings.
 - Country sets currency, mi/km, starting thresholds, fuel price, tax %, mileage rate (`TK.COUNTRIES`).
   These are **rough starter numbers**; mileage rates for US (72.5¢/mi 2026), UK (45p/mi), Canada (~72¢/km), Australia (~88¢/km)
   are approximate, others are 0 so the user enters their own. Have them checked before charging money.
 - Settings: Distance (switching converts every stored distance, area and shift — `TK.convertUnits`), Currency, Vehicle preset, and all numbers.
 - My Areas: user hot zones/towns (name, distance back, type). Reading, PA is a one-tap starter pack.
-- Insights (after 3 shifts): best weekday and time of day by $/hr, pass rate.
+- Offer screen: one "Accepted <App>" button per app plus Pass. 1–2 apps share a row with Pass; 3–4 apps get their own row.
+- Insights (after 3 shifts): best weekday and time of day by $/hr, pass rate, and by app (orders, average pay, pay per
+  distance — not $/hr, because multi-apping hours can't be split between apps).
 - Backup: copy JSON to clipboard; paste to restore (tap twice to confirm).
 
 ## Roadmap (agreed direction)
