@@ -137,7 +137,12 @@ function gasPriceFor(c, s) {
 
 /* ---------- Time ---------- */
 const hourOf = d => d.getHours() + d.getMinutes() / 60;
-function offPeak(d) { const h = hourOf(d); return h < 10.5 || (h >= 14 && h < 16.5) || h >= 22; }
+const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function offPeak(d) {
+  const h = hourOf(d), wd = d.getDay();
+  if ((wd === 5 || wd === 6) && h >= 21 && h < 23) return false; // Fri/Sat late-night rush
+  return h < 10.5 || (h >= 14 && h < 16.5) || h >= 22;
+}
 function rush(d) {
   const h = hourOf(d), wd = d.getDay();
   if (h >= 10.75 && h < 13.5) return ["Lunch Rush Now", 1];
@@ -178,7 +183,8 @@ function waitFor(kind, key, home, learn) {
   const w = learnedWait(learn, key);
   return kind === "busy" || kind === "some" ? (w !== null ? w : kind === "busy" ? 3 : 10) : 0;
 }
-const tripMins = (d, s) => Math.round(num(d) * (num(s.pace) || 2.2) + 6);
+/* Minutes the offer itself takes, plus the empty drive back, so learned waits don't count that drive twice. */
+const tripMins = (d, s, empty) => { const pace = num(s.pace) || 2.2; return Math.round(num(d) * pace + 6 + num(empty) * pace * PACE_EMPTY); };
 
 /* After each "Took", the gap since the previous Took minus that delivery's time = observed wait in that area. */
 function learnFrom(learn, prev, now) {
@@ -320,8 +326,9 @@ function importState(text) {
 
 /* ---------- Insights from past shifts ---------- */
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const SLOTS = [["Morning", 0, 10.5], ["Lunch", 10.5, 14], ["Afternoon", 14, 16.5], ["Dinner", 16.5, 21], ["Late Night", 21, 24]];
-const slotOf = h => SLOTS.findIndex(x => h >= x[1] && h < x[2]);
+// Late Night runs past midnight (21:00–04:00); a shift crossing midnight is not "Morning".
+const SLOTS = [["Morning", 4, 10.5], ["Lunch", 10.5, 14], ["Afternoon", 14, 16.5], ["Dinner", 16.5, 21], ["Late Night", 21, 28]];
+const slotOf = h => SLOTS.findIndex(x => (h < 4 ? h + 24 : h) >= x[1] && (h < 4 ? h + 24 : h) < x[2]);
 
 function insights(shifts) {
   const L = shifts.filter(s => s.hrs > 0 && /^\d{4}-\d\d-\d\d$/.test(s.d));
@@ -365,7 +372,7 @@ function symbol(cur) {
 
 const TK = { KM, GAL, STATE_VER, COUNTRIES, CURRENCIES, APPS, VEHICLES, EFF, UNITS, STARTER_PACKS, DAYS, SLOTS,
   effType, effToUS, effFromUS, costPerUnit, defaultsFor, applyVehicle, offPeak, rush, band, learnedWait, outDist, areaKey,
-  baseKind, kindOf, emptyDist, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, freshState, migrate,
+  baseKind, kindOf, emptyDist, ymd, hourOf, waitFor, tripMins, learnFrom, verdict, analyze, starterAreas, newId, freshState, migrate,
   convertUnits, exportState, importState, insights, money, symbol, num, r1, r2, floorFor, cleanApps, MAX_APPS, nearHot, altNear };
 if (typeof module !== "undefined" && module.exports) module.exports = TK; else root.TK = TK;
 })(typeof self !== "undefined" ? self : this);

@@ -66,6 +66,8 @@ function chips(A, info) {
   $("chips").innerHTML = `<button class="chip ${!home && n(F.mi) > 0 && A.kind !== "hot" ? "out" : ""}" id="zBtn">${esc(zLabel(A))} ▾</button>` + info.map(x => `<span class="chip ${x[1] || ""}">${esc(x[0])}</span>`).join("");
 }
 $("chips").addEventListener("click", e => { if (e.target.closest("#zBtn")) { zRender(); $("sheet").hidden = false; } });
+$("sheetX").onclick = () => { $("sheet").hidden = true; };
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) $("sheet").hidden = true; });
 $("sheet").addEventListener("click", e => {
   const b = e.target.closest("[data-z]");
   if (b) { zId = b.dataset.z || null; home = false; }
@@ -81,7 +83,7 @@ function calc() {
   sg.className = "sign"; $("valt").hidden = true;
   if (!p || !d) {
     $("vw").textContent = "READY"; $("vh").textContent = "";
-    $("vy").textContent = p ? `Now Enter ${distLabel()}` : op() ? "Off-Peak · Be Picky" : s.bad < s.good ? `Aim for ${mm(s.good)}/${U()} · Pass Under ${mm(s.bad)}` : `${mm(s.good)} a ${unitWord()} or It's a Pass`;
+    $("vy").textContent = p ? `Now Enter ${distLabel()}` : d ? "Now Enter Pay" : op() ? "Off-Peak · Be Picky" : s.bad < s.good ? `Aim for ${mm(s.good)}/${U()} · Pass Under ${mm(s.bad)}` : `${mm(s.good)} a ${unitWord()} or It's a Pass`;
     chips(A, []); return;
   }
   lastV = $("vw").textContent;
@@ -104,10 +106,10 @@ function calc() {
 
 function took(app) {
   const p = n(F.p);
-  if (!p || !S.active) { $("msg").textContent = S.active ? "Enter Pay First" : "Start Your Shift First"; return; }
+  if (!p || !n(F.mi) || !S.active) { $("msg").textContent = !S.active ? "Start Your Shift First" : !p ? "Enter Pay First" : `Enter ${distLabel()} First`; if (S.active && p) setSlot("mi"); return; }
   const t = Date.now(), A = now(), offers = S.active.offers;
   T.learnFrom(S.learn, offers[offers.length - 1], t);
-  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st()) });
+  offers.push({ app, p, mi: n(F.mi) + A.empty, z: zId, k: A.key, kd: A.base, home, t, dm: T.tripMins(n(F.mi), st(), A.empty) });
   save(); clear(); $("msg").textContent = `+${m(p)} Logged`; renderStat();
 }
 function passOffer() { if (S.active) { S.active.passes = (S.active.passes || 0) + 1; save(); } clear(); $("msg").textContent = ""; };
@@ -118,7 +120,7 @@ function renderStat() {
   const a = S.active, el = $("stat"); $("onB").hidden = !a; $("offB").hidden = !!a;
   if (!a) { el.hidden = true; return; }
   const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((s, o) => s + o.p, 0);
-  el.hidden = false; el.textContent = `${Math.floor(h)}h ${Math.round(h % 1 * 60)}m · ${m(t)}${h > .25 ? " · " + m0(t / h) + "/hr" : ""}`;
+  el.hidden = false; el.textContent = `${Math.floor(h)}h ${Math.floor(h % 1 * 60)}m · ${m(t)}${h > .25 ? " · " + m0(t / h) + "/hr" : ""}`;
 }
 setInterval(renderStat, 30000);
 function appBtns() {
@@ -141,7 +143,7 @@ function today() {
     <div class="kp" style="margin-top:10px"><div style="grid-column:auto;background:var(--card);border:1px solid var(--line);color:var(--ink)"><span style="color:var(--mute)">Daily Goal</span><b style="font-size:30px">${m0(s.goal)}</b></div><div><span>Target</span><b>${m0(s.hr)}/hr</b></div></div><a class="editlink" href="#settings">Edit Goals &amp; Settings</a>`;
     $("st").onclick = () => { startShift(); today(); }; return;
   }
-  const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((x, o) => x + o.p, 0), d = a.offers.reduce((x, o) => x + o.mi, 0), pct = Math.min(100, t / s.goal * 100);
+  const h = (Date.now() - a.start) / 36e5, t = a.offers.reduce((x, o) => x + o.p, 0), d = a.offers.reduce((x, o) => x + o.mi, 0), pct = s.goal > 0 ? Math.min(100, t / s.goal * 100) : 100;
   b.innerHTML = `<div class="hero live"><div class="sub">On Shift · ${T.rush(new Date())[0]}</div><div class="timer">${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, "0")}</div>
   <div class="row3"><div><span>Earned</span><b>${m0(t)}</b></div><div><span>Per Hour</span><b>${h > .1 ? m0(t / h) : "–"}</b></div><div><span>Offers</span><b>${a.offers.length}</b></div></div>
   <div class="goal"><div class="gl"><a href="#settings" style="color:inherit">Goal ${m0(s.goal)} ✎</a><b>${t >= s.goal ? "Goal Reached!" : m0(s.goal - t) + " to Go"}</b></div><div class="bar"><i style="width:${pct}%"></i></div><small>${t < s.goal && h > .25 && t > 0 ? "About " + ((s.goal - t) / (t / h)).toFixed(1) + " more hours at this pace" : "&nbsp;"}</small></div></div>
@@ -151,14 +153,23 @@ function today() {
   $("editT").onclick = () => { $("edit").hidden = !$("edit").hidden; };
   $("end").onclick = e => {
     if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Tap Again to End Shift"; return; }
-    const en = Date.now();
-    S.shifts.unshift({ d: new Date(a.start).toLocaleDateString("en-CA"), hrs: Math.round(h * 100) / 100, e: n($("eE").value), mi: n($("eM").value),
+    const en = Date.now(), hrs = (en - a.start) / 36e5;
+    S.shifts.unshift({ d: T.ymd(new Date(a.start)), hrs: Math.round(hrs * 100) / 100, e: n($("eE").value), mi: n($("eM").value),
       st: a.start, en, n: a.offers.length, ps: a.passes || 0, off: a.offers.map(o => [o.t, o.p, o.app || "", T.r1(o.mi || 0)]) });
     S.active = null; save(); today(); location.hash = "more";
   };
   $("undo").onclick = () => { if (a.offers.length) { a.offers.pop(); save(); today(); renderStat(); } };
 }
-setInterval(() => { if (location.hash === "#today" && !document.activeElement.matches("input")) today(); }, 30000);
+/* Redraw the live shift every 30 s and when the app comes back to the screen — but never while the driver is
+   editing totals or has tapped End once (a redraw would undo that). */
+function todayTick() {
+  if (location.hash !== "#today" || document.activeElement.matches("input")) return;
+  const ed = $("edit"), end = $("end");
+  if ((ed && !ed.hidden) || (end && end.dataset.sure)) return;
+  today();
+}
+setInterval(todayTick, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { todayTick(); renderStat(); calc(); } });
 
 /* ---------- Money ---------- */
 function money() {
@@ -178,7 +189,12 @@ $("list").addEventListener("click", e => {
 });
 $("pAdd").onclick = () => {
   if (!$("pD").value) return;
-  S.shifts.push({ d: $("pD").value, hrs: n($("pH").value), e: n($("pE").value), mi: n($("pM").value) });
+  const hrs = n($("pH").value), e = n($("pE").value), d = n($("pM").value), bad = [];
+  if (!(hrs > 0 && hrs <= 24)) bad.push("Hours"); if (!(e >= 0 && e < 1e5)) bad.push("Earned"); if (!(d >= 0 && d < 5000)) bad.push(distLabel());
+  ["pH", "pE", "pM"].forEach(i => $(i).style.borderColor = "");
+  if (bad.length) { bad.forEach(b => $({ Hours: "pH", Earned: "pE" }[b] || "pM").style.borderColor = "var(--stop)"); $("csvMsg").textContent = "Check " + bad.join(" and "); return; }
+  $("csvMsg").textContent = "";
+  S.shifts.push({ d: $("pD").value, hrs, e, mi: d });
   S.shifts.sort((a, b) => b.d.localeCompare(a.d)); ["pD", "pH", "pE", "pM"].forEach(i => $(i).value = ""); save(); money();
 };
 async function copy(text, el, ok) {
@@ -284,8 +300,9 @@ $("set").addEventListener("change", e => {
 $("set").addEventListener("input", e => {
   if (e.target.dataset.ai != null) { st().apps = T.cleanApps([...$("set").querySelectorAll("[data-ai]")].map(x => x.value)); appBtns(); save(); return; }
   const k = e.target.dataset.k; if (!k) return; const raw = e.target.value;
-  const v = n(raw);
-  if (raw !== "" && v >= 0) { st()[k] = v; e.target.style.borderColor = ""; save(); calc(); money(); }
+  const v = /^\s*(\d+\.?\d*|\.\d+)\s*$/.test(raw) ? n(raw) : NaN;
+  const mustBePositive = { goal: 1, hr: 1, good: 1, pace: 1, eff: st().fuel !== "none" };
+  if (v >= 0 && !(mustBePositive[k] && v === 0) && (k !== "tax" || v <= 100)) { st()[k] = v; e.target.style.borderColor = ""; save(); calc(); money(); }
   else e.target.style.borderColor = "var(--stop)";
 });
 $("rsLearn").onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = "Tap Again to Reset"; return; } S.learn = {}; save(); calc(); e.target.dataset.sure = ""; e.target.textContent = "Learning Cleared"; };
@@ -296,9 +313,11 @@ $("spk").onclick = () => { st().speak = st().speak ? 0 : 1; save(); setup(); say
 $("bCopy").onclick = () => copy(T.exportState(S), $("bMsg"), "Backup copied. Paste it into a note or email to keep it safe.");
 $("bLoad").onclick = e => {
   const txt = $("bText").value; if (!txt.trim()) { $("bMsg").textContent = "Paste a backup first."; return; }
-  let next; try { next = T.importState(txt); } catch (err) { $("bMsg").textContent = "That doesn't look like a Offer Check backup."; return; }
-  if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = `Tap Again: Replace With ${next.shifts.length} Shifts`; return; }
+  let next; try { next = T.importState(txt); } catch (err) { $("bMsg").textContent = "That doesn't look like an Offer Check backup."; return; }
+  if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = `Tap Again: Replace With ${next.shifts.length} Shift${next.shifts.length === 1 ? "" : "s"}${S.active ? " (Keeps Current Shift)" : ""}`; return; }
   e.target.dataset.sure = ""; e.target.textContent = "Restore From Backup";
+  if (S.active) next.active = (next.set.unit === st().unit ? S : T.convertUnits(S, next.set.unit)).active; // keep the shift in progress
+  else if (next.active && Date.now() - next.active.start > 864e5) next.active = null;           // don't revive an old shift
   S = next; save(); $("bText").value = ""; $("bMsg").textContent = "Restored."; refreshAll();
 };
 
@@ -317,6 +336,7 @@ function guessCountry() {
 }
 function wRender() {
   const c = T.COUNTRIES[W.country], d = T.defaultsFor(W.country, W.vehicle), y = T.symbol(c.cur), u = c.unit;
+  const b = st() && st().country === W.country ? st() : d;
   if (!W.apps) W.apps = (st() && st().country === W.country ? st().apps : c.apps).slice();
   const top = `<div class="stepTop"><button class="ghost" id="wBack" ${W.step || W.again ? "" : "style='visibility:hidden'"}>${W.step ? "Back" : "Cancel"}</button><div class="dots">${[0, 1, 2, 3].map(i => `<i class="${i === W.step ? "on" : ""}"></i>`).join("")}</div><span style="width:72px"></span></div>`;
   let h = "";
@@ -325,12 +345,12 @@ function wRender() {
     <div class="grow"></div><p class="fine">Not affiliated with DoorDash, Uber, Grubhub, Instacart or any delivery platform. Estimates only, not tax advice.</p>`;
   else if (W.step === 1) h = `<h2 style="margin:0">What Do You Drive?</h2><div class="pick">${Object.entries(T.VEHICLES).map(([k, v]) => `<button data-v="${k}" class="${k === W.vehicle ? "on" : ""}">${esc(v.name)}</button>`).join("")}</div>`;
   else if (W.step === 2) h = `<h2 style="margin:0">Which Apps?</h2><p class="mute" style="text-align:left;margin:0">Pick the ones you drive for, up to ${T.MAX_APPS}.</p>
-    <div class="pick">${T.APPS.filter(a => a !== "Other").map(a => `<button data-a="${esc(a)}" class="${W.apps.includes(a) ? "on" : ""}">${esc(a)}</button>`).join("")}</div>
+    <div class="pick">${[...new Set(T.APPS.filter(a => a !== "Other").concat(W.apps))].map(a => `<button data-a="${esc(a)}" class="${W.apps.includes(a) ? "on" : ""}">${esc(a)}</button>`).join("")}</div>
     <button id="wNext" ${W.apps.length ? "" : "disabled style='opacity:.4'"}>Next</button>`;
   else h = `<h2 style="margin:0">Your Goals</h2><div class="grid">
-    <label>Daily Goal (${y})<input id="wGoal" inputmode="decimal" value="${W.goal ?? d.goal}"></label>
-    <label>Target (${y}/hr)<input id="wHr" inputmode="decimal" value="${W.hr ?? d.hr}"></label>
-    <label style="grid-column:1/-1">Take It At (${y}/${u})<input id="wGood" inputmode="decimal" value="${W.good ?? d.good}"><small style="display:block;margin-top:2px">Pay per real ${u}, counting the drive back</small></label></div>
+    <label>Daily Goal (${y})<input id="wGoal" inputmode="decimal" value="${esc(W.goal ?? b.goal)}"></label>
+    <label>Target (${y}/hr)<input id="wHr" inputmode="decimal" value="${esc(W.hr ?? b.hr)}"></label>
+    <label style="grid-column:1/-1">Take It At (${y}/${u})<input id="wGood" inputmode="decimal" value="${esc(W.good ?? b.good)}"><small style="display:block;margin-top:2px">Pay per real ${u}, counting the drive back</small></label></div>
     <div class="grow"></div><button id="wDone" class="bigbtn">Start Using Offer Check</button><p class="fine">Change any of this later in Money → Settings.</p>`;
   $("setupIn").innerHTML = top + h;
 }
@@ -342,9 +362,13 @@ $("setupIn").addEventListener("click", e => {
   if (b.dataset.a) { const a = b.dataset.a, i = W.apps.indexOf(a); if (i >= 0) W.apps.splice(i, 1); else if (W.apps.length < T.MAX_APPS) W.apps.push(a); wRender(); return; }
   if (b.id === "wNext") { W.step = 3; wRender(); return; }
   if (b.id === "wDone") {
-    const d = T.defaultsFor(W.country, W.vehicle);
-    const g = n($("wGood").value) || d.good;
-    const next = { ...d, goal: n($("wGoal").value) || d.goal, hr: n($("wHr").value) || d.hr, good: g, bad: T.floorFor(g), apps: T.cleanApps(W.apps), speak: st() ? st().speak : 0 };
+    // Same country: keep every custom setting, only swap the vehicle preset if it changed.
+    // New country (or first run): start from that country's defaults (currency, units, prices, tax).
+    const cur = st(), same = cur && cur.country === W.country;
+    const base = !same ? T.defaultsFor(W.country, W.vehicle) : cur.vehicle !== W.vehicle ? T.applyVehicle(cur, W.vehicle) : { ...cur };
+    const g = n($("wGood").value) || base.good;
+    const next = { ...base, goal: n($("wGoal").value) || base.goal, hr: n($("wHr").value) || base.hr, good: g,
+      bad: same && g === cur.good ? cur.bad : T.floorFor(g), apps: T.cleanApps(W.apps), speak: cur ? cur.speak : 0 };
     if (st() && st().unit !== next.unit) S = T.convertUnits(S, next.unit); // keep past shifts and areas in the new unit
     S.set = next; save(); $("setup").hidden = true; refreshAll(); history.replaceState(null, "", "#go"); route();
   }
@@ -384,7 +408,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadOld) return;
     if (!F.p && !F.mi && $("sheet").hidden) go();
-    else document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") go(); });
+    else document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") go(); });
   });
 }
 

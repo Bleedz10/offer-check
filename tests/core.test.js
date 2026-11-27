@@ -172,5 +172,22 @@ test("Second answer only when it changes the verdict, and not for busy/hot/home/
   eq(T.nearHot(T.defaultsFor("CA", "car")).back, 2);
 });
 
+test("Shift crossing midnight counts as Late Night, not Morning", () => {
+  const t = (d, h) => new Date(2026, 10, d, h).getTime();
+  const sh = [20, 21, 22].map(d => ({ d: "2026-11-" + d, hrs: 3, e: 60, mi: 30, st: t(d, 22), en: t(d + 1, 1), off: [[t(d, 23), 30], [t(d + 1, 0) + 18e5, 30]] }));
+  const I = T.insights(sh); eq(I.times.map(x => x.name), ["Late Night"]); near(I.bestTime.hr, 20);
+});
+
+test("Fri/Sat late-night rush is not off-peak; weeknight 10 pm is", () => {
+  eq(T.offPeak(new Date(2026, 10, 27, 22, 0)), false);  // Friday
+  eq(T.offPeak(new Date(2026, 10, 28, 21, 30)), false); // Saturday
+  eq(T.offPeak(new Date(2026, 10, 25, 22, 0)), true);   // Wednesday
+  eq(T.offPeak(new Date(2026, 10, 27, 23, 30)), true);  // Friday after the rush
+});
+test("Trip time for learning includes the empty drive back", () => {
+  eq(T.tripMins(4, US), 15); eq(T.tripMins(4, US, 10), 32);
+});
+test("Dates are built as YYYY-MM-DD", () => { eq(T.ymd(new Date(2026, 0, 5, 23, 59)), "2026-01-05"); });
+
 if (typeof module !== "undefined" && module.exports) module.exports = results; else root.TEST_RESULTS = results;
 })(typeof self !== "undefined" ? self : this);
