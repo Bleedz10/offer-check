@@ -12,10 +12,11 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 /* App shell: the page itself never scrolls (iOS misplaces fixed bars when the page height changes between tabs and
    leaves a gap under the tab bar). Only <main> scrolls; the tab bar sits below it in normal flow. */
-html{-webkit-text-size-adjust:100%;overscroll-behavior:none;height:100%;overflow:hidden}
+html{-webkit-text-size-adjust:100%;overscroll-behavior:none;height:var(--appH,100%);overflow:hidden;
+  background:light-dark(#f9f9f9,#161616)} /* tab-bar color: if iOS ever leaves a strip below the app, it blends into the bar */
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 var(--font);overflow-x:clip;overscroll-behavior:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-variant-numeric:tabular-nums;
-  height:100%;overflow:hidden;display:flex;flex-direction:column}
+  height:var(--appH,100%);overflow:hidden;display:flex;flex-direction:column}
 input,textarea,select{-webkit-user-select:text;user-select:text}
 main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;width:100%;
   padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right),calc(50% - 244px)) 10px max(16px,env(safe-area-inset-left),calc(50% - 244px))}

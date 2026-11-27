@@ -509,6 +509,16 @@ $("setupIn").addEventListener("click", e => {
 });
 $("setupIn").addEventListener("input", e => { if (!W) return; const k = { wGoal: "goal", wHr: "hr", wGood: "good" }[e.target.id]; if (k) W[k] = e.target.value; });
 
+/* ---------- Screen size ----------
+   A home-screen app on iPhone fills the whole screen, but iOS sometimes reports a shorter viewport, which left a
+   strip under the tab bar. In that mode, size the app from the real screen instead. */
+function fitScreen() {
+  if (!navigator.standalone || !screen.height) return;
+  const land = innerWidth > innerHeight, big = Math.max(screen.width, screen.height), small = Math.min(screen.width, screen.height);
+  document.documentElement.style.setProperty("--appH", (land ? small : big) + "px");
+}
+fitScreen(); addEventListener("resize", fitScreen); addEventListener("orientationchange", () => setTimeout(fitScreen, 300));
+
 /* ---------- Tabs ---------- */
 let curTab = null;
 // Leaving a tab folds everything back up, so it opens fresh next time.
