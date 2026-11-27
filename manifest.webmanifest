@@ -1,6 +1,6 @@
 {
-  "name": "TakeIt",
-  "short_name": "TakeIt",
+  "name": "Offer Check",
+  "short_name": "Offer Check",
   "description": "Know in two seconds whether a delivery offer is worth it.",
   "start_url": "./#go",
   "scope": "./",

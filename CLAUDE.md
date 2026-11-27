@@ -1,4 +1,4 @@
-# TakeIt (working name, formerly "Dash Copilot")
+# Offer Check (formerly "TakeIt" and "Dash Copilot")
 
 A phone-first tool for food-delivery drivers (DoorDash, Uber Eats, Grubhub, etc.).
 The driver types an offer's **pay** and **distance**, and the app says **TAKE IT / MAYBE / PASS**,
@@ -22,7 +22,7 @@ Goal: make it work for drivers anywhere and eventually sell it.
 - `.claude/launch.json` – `python -m http.server 5173` for local preview (service workers need http, not file://).
 
 ## Data
-- Stored in `localStorage` key `takeit` (`ver: 2`). On first load the app also reads the old prototype key
+- Stored in `localStorage` key `takeit` (`ver: 2`) — the old name is kept on purpose so saved data survives renames; backups are tagged `app: "takeit"` for the same reason. On first load the app also reads the old prototype key
   `dashcopilot` and migrates it (`TK.migrate`): US, miles, SUV preset with the owner's numbers, the Reading
   starter areas, and learning keys renamed from zone indexes (`"3"`) to area ids (`"r3"`). The old key is left untouched.
 - `S.set` is `null` until first-run setup finishes. Shape: `{ver,set,shifts,active,learn,areas,updated}`.
@@ -69,8 +69,8 @@ All distances are in the user's unit (mi or km); money in the user's currency.
 
 ## Roadmap (agreed direction)
 1. ~~Universal version~~ (done).
-2. **Real web app (PWA):** manifest, icons, service worker and unit tests are in place. Hosted on GitHub Pages from
-   the `main` branch (repo root). To release: bump `VERSION` in `sw.js`, commit, `git push`. Pages redeploys in ~1 min.
+2. **Real web app (PWA):** manifest, icons, service worker and unit tests are in place. Hosted on GitHub Pages at https://bleedz10.github.io/offer-check/ from
+   the `main` branch (repo root) of github.com/Bleedz10/offer-check. Only `main` is public; `master` holds private history and must never be pushed. To release: bump `VERSION` in `sw.js`, commit, `git push`. Pages redeploys in ~1 min.
    Later: a custom domain (add a `CNAME` file + DNS). Consider Vite + TypeScript only if the code outgrows plain files.
 3. **Accounts + payments:** simple auth and cloud sync (e.g. Supabase/Firebase), Stripe subscription.
 4. **Native app (later):** React Native/Expo for GPS (real distance to hot zones, automatic mileage log), rush-hour

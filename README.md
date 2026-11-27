@@ -1,4 +1,4 @@
-# TakeIt
+# Offer Check
 
 Know in two seconds whether a delivery offer is worth it.
 

@@ -1,4 +1,4 @@
-/* TakeIt UI. All math lives in core.js (global TK). */
+/* Offer Check UI. All math lives in core.js (global TK). */
 (() => {
 "use strict";
 const T = window.TK;
@@ -53,7 +53,7 @@ const GH = { hot: "Hot Zones", busy: "Busy", some: "Slow", dead: "Dead: Drive Ba
 function zRender() {
   const u = U(), off = op();
   let h = `<div class="zb" style="grid-template-columns:1fr"><button data-z="">Auto<small>Guess From the ${u === "km" ? "km" : "Miles"}</small></button></div>`;
-  if (!S.areas.length) h += `<p class="mute" style="margin-top:12px">Add the places you deliver to and TakeIt will know which ones mean a long drive back.</p>`;
+  if (!S.areas.length) h += `<p class="mute" style="margin-top:12px">Add the places you deliver to and Offer Check will know which ones mean a long drive back.</p>`;
   h += ["hot", "busy", "some", "dead"].map(k => {
     const L = S.areas.filter(a => areaKind(a) === k); if (!L.length) return "";
     return `<div class="zg">${GH[k]}${k !== "hot" && off ? " · Off-Peak" : ""}</div><div class="zb">${L.map(a => { const w = T.learnedWait(S.learn, a.id);
@@ -281,7 +281,7 @@ $("spk").onclick = () => { st().speak = st().speak ? 0 : 1; save(); setup(); say
 $("bCopy").onclick = () => copy(T.exportState(S), $("bMsg"), "Backup copied. Paste it into a note or email to keep it safe.");
 $("bLoad").onclick = e => {
   const txt = $("bText").value; if (!txt.trim()) { $("bMsg").textContent = "Paste a backup first."; return; }
-  let next; try { next = T.importState(txt); } catch (err) { $("bMsg").textContent = "That doesn't look like a TakeIt backup."; return; }
+  let next; try { next = T.importState(txt); } catch (err) { $("bMsg").textContent = "That doesn't look like a Offer Check backup."; return; }
   if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = `Tap Again: Replace With ${next.shifts.length} Shifts`; return; }
   e.target.dataset.sure = ""; e.target.textContent = "Restore From Backup";
   S = next; save(); $("bText").value = ""; $("bMsg").textContent = "Restored."; refreshAll();
@@ -305,7 +305,7 @@ function wRender() {
   if (!W.apps) W.apps = c.apps.slice();
   const top = `<div class="stepTop"><button class="ghost" id="wBack" ${W.step || W.again ? "" : "style='visibility:hidden'"}>${W.step ? "Back" : "Cancel"}</button><div class="dots">${[0, 1, 2, 3].map(i => `<i class="${i === W.step ? "on" : ""}"></i>`).join("")}</div><span style="width:72px"></span></div>`;
   let h = "";
-  if (W.step === 0) h = `<p class="brand">TakeIt</p><h2 style="margin:0">Where Do You Drive?</h2>
+  if (W.step === 0) h = `<p class="brand">Offer Check</p><h2 style="margin:0">Where Do You Drive?</h2>
     <div class="pick">${Object.entries(T.COUNTRIES).map(([k, x]) => `<button data-c="${k}" class="${k === W.country ? "on" : ""}">${esc(x.name)}<small>${x.cur} · ${x.unit}</small></button>`).join("")}</div>
     <div class="grow"></div><p class="fine">Not affiliated with DoorDash, Uber, Grubhub, Instacart or any delivery platform. Estimates only, not tax advice.</p>`;
   else if (W.step === 1) h = `<h2 style="margin:0">What Do You Drive?</h2><div class="pick">${Object.entries(T.VEHICLES).map(([k, v]) => `<button data-v="${k}" class="${k === W.vehicle ? "on" : ""}">${esc(v.name)}</button>`).join("")}</div>`;
@@ -316,7 +316,7 @@ function wRender() {
     <label>Daily Goal (${y})<input id="wGoal" inputmode="decimal" value="${W.goal ?? d.goal}"></label>
     <label>Target (${y}/hr)<input id="wHr" inputmode="decimal" value="${W.hr ?? d.hr}"></label>
     <label style="grid-column:1/-1">Take It At (${y}/${u})<input id="wGood" inputmode="decimal" value="${W.good ?? d.good}"><small style="display:block;margin-top:2px">Pay per real ${u}, counting the drive back</small></label></div>
-    <div class="grow"></div><button id="wDone" class="bigbtn">Start Using TakeIt</button><p class="fine">Change any of this later in Money → Settings.</p>`;
+    <div class="grow"></div><button id="wDone" class="bigbtn">Start Using Offer Check</button><p class="fine">Change any of this later in Money → Settings.</p>`;
   $("setupIn").innerHTML = top + h;
 }
 $("setupIn").addEventListener("click", e => {

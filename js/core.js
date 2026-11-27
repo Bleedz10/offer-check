@@ -1,4 +1,4 @@
-/* TakeIt core: pure logic, no DOM.
+/* Offer Check core: pure logic, no DOM.
    Loaded as a classic script (global `TK`) so index.html still works from file://,
    and as a CommonJS module so tests can run under Node later (`node tests/run-node.js`). */
 (function (root) {
@@ -277,8 +277,8 @@ function convertUnits(S, to) {
 
 function exportState(S) { return JSON.stringify({ app: "takeit", ...S }); }
 function importState(text) {
-  let raw; try { raw = JSON.parse(String(text).trim()); } catch (e) { throw new Error("Not a TakeIt backup"); }
-  if (!raw || typeof raw !== "object" || !raw.set || !Array.isArray(raw.shifts)) throw new Error("Not a TakeIt backup");
+  let raw; try { raw = JSON.parse(String(text).trim()); } catch (e) { throw new Error("Not a Offer Check backup"); }
+  if (!raw || typeof raw !== "object" || !raw.set || !Array.isArray(raw.shifts)) throw new Error("Not a Offer Check backup");
   delete raw.app;
   return migrate(raw);
 }
