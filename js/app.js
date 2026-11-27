@@ -374,7 +374,17 @@ async function wake() { try { if (navigator.wakeLock && !wl && document.visibili
 addEventListener("pointerdown", wake, { passive: true }); document.addEventListener("visibilitychange", wake);
 
 /* Offline + home screen */
-if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // A new version took over: reload once so the driver sees it now. Never mid-entry — then wait until the app is reopened.
+  const hadOld = !!navigator.serviceWorker.controller; let reloaded = false;
+  const go = () => { if (!reloaded) { reloaded = true; location.reload(); } };
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadOld) return;
+    if (!F.p && !F.mi && $("sheet").hidden) go();
+    else document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") go(); });
+  });
+}
 
 /* Prototype only: sync to a Claude account when running as a claude.ai artifact. Remove once real accounts exist. */
 (async () => { try {

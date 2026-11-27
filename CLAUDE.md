@@ -15,8 +15,9 @@ Goal: make it work for drivers anywhere and eventually sell it.
   `module.exports` under Node. Put anything testable here.
 - `js/app.js` – UI: rendering, keypad, tabs, setup wizard, areas editor, settings, backup.
 - `css/app.css` – styles (design notes at the top).
-- `manifest.webmanifest`, `sw.js`, `icons/` – PWA. **Bump `VERSION` in `sw.js` on every release**
-  or installed phones keep the old cached files (cache is stale-while-revalidate).
+- `manifest.webmanifest`, `sw.js`, `icons/` – PWA. The service worker is **network-first** for app files (3 s timeout,
+  then the saved copy) so updates show on the next open; when a new worker takes over, `app.js` reloads the page once
+  (not while an offer is half-typed). Bump `VERSION` in `sw.js` on every release so the old offline copy is cleared.
 - `tests/core.test.js` – unit tests for `core.js`. Run by opening `tests/index.html` through a local
   server, or `node tests/run-node.js` if Node is installed (it was not on the owner's PC at setup).
 - `.claude/launch.json` – `python -m http.server 5173` for local preview (service workers need http, not file://).
