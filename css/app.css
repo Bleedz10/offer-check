@@ -10,12 +10,15 @@
   --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,Roboto,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%;overscroll-behavior:none}
+/* App shell: the page itself never scrolls (iOS misplaces fixed bars when the page height changes between tabs and
+   leaves a gap under the tab bar). Only <main> scrolls; the tab bar sits below it in normal flow. */
+html{-webkit-text-size-adjust:100%;overscroll-behavior:none;height:100%;overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 var(--font);overflow-x:clip;overscroll-behavior:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-variant-numeric:tabular-nums;
-  padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+  height:100%;overflow:hidden;display:flex;flex-direction:column}
 input,textarea,select{-webkit-user-select:text;user-select:text}
-main{max-width:520px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;width:100%;
+  padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right),calc(50% - 244px)) 10px max(16px,env(safe-area-inset-left),calc(50% - 244px))}
 section{display:none}section.on{display:block}
 h2{font:700 28px/1.15 var(--display);letter-spacing:-.02em;margin:8px 0 12px}
 button{font:600 17px var(--font);min-height:50px;border-radius:var(--r);border:0;background:var(--go);color:light-dark(#fff,#000);cursor:pointer;width:100%;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:filter .1s}
@@ -24,7 +27,7 @@ button:focus-visible,input:focus,select:focus,textarea:focus{outline:2px solid v
 .ghost{background:var(--card2);color:var(--ink)}
 
 /* ---------- Offer ---------- */
-#go.on{display:flex;flex-direction:column;gap:10px;min-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#go.on{display:flex;flex-direction:column;gap:10px;min-height:100%}
 .status{display:block;text-align:center;font:600 15px var(--font);color:var(--go);text-decoration:none;padding:2px 0}
 .sign{border-radius:18px;padding:14px 14px 16px;text-align:center;background:var(--card);color:var(--ink);transition:background-color .15s}
 .sign b{display:block;font:800 clamp(52px,16vw,72px)/1 var(--display);letter-spacing:-.03em;color:var(--mute)}
@@ -114,7 +117,7 @@ label small{color:var(--mute);font-size:12px}
 p.mute{color:var(--mute);font-size:13px;text-align:center}.card p.mute{text-align:left}
 
 /* ---------- Tab bar ---------- */
-.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:light-dark(#f9f9f9e6,#161616e6);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs{flex:none;position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:light-dark(#f9f9f9e6,#161616e6);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;color:var(--mute);text-decoration:none;font:500 11px var(--font)}
 .tabs svg{width:26px;height:26px}
 .tabs a.on{color:var(--accent)}

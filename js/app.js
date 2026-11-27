@@ -526,7 +526,7 @@ function route() {
   document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + id));
   if (id === "today") today(); if (id === "more") money(); renderStat();
   const box = toSet ? $("setBox") : toAreas ? $("areaBox") : null;
-  if (box) { box.open = true; setTimeout(() => box.scrollIntoView({ block: "start" }), 50); } else window.scrollTo(0, 0);
+  if (box) { box.open = true; setTimeout(() => box.scrollIntoView({ block: "start" }), 50); } else document.querySelector("main").scrollTop = 0;
 }
 addEventListener("hashchange", route);
 // Money sections: one open at a time, each with a Close button, and the opened one scrolls to the top.
